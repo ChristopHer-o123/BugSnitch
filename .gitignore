@@ -1,0 +1,48 @@
+# Build output
+bin/
+obj/
+
+# .NET
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.ncrunchsolution
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/
+packages/
+!**/packages/repositories.config
+
+# Visual Studio / Rider IDE
+.vs/
+.idea/
+*.DotSettings.user
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Secrets / environment
+appsettings.Development.json
+appsettings.Local.json
+*.pfx
+*.p12
+secrets.json
+.env
+.env.*
+
+# Test results
+TestResults/
+coverage/
+*.coveragexml

@@ -1,0 +1,6 @@
+@Combo_BugSnitch.API_HostAddress = http://localhost:5014
+
+GET {{Combo_BugSnitch.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
