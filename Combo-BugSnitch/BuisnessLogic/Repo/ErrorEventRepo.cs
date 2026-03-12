@@ -65,7 +65,17 @@ public class ErrorEventRepo : IErrorEventRepo
 
     public async Task<ErrorEvent?> GetByIdAsync(int id)
     {
-        const string sql = "SELECT * FROM error_events WHERE id = @Id";
+        const string sql = """
+            SELECT id          AS Id,
+                   error_hash  AS ErrorHash,
+                   created_at  AS CreatedAt,
+                   log_snippet AS LogSnippet,
+                   jira_issue_key  AS JiraIssueKey,
+                   pull_request_id AS PullRequestId,
+                   status      AS Status
+            FROM error_events
+            WHERE id = @Id
+            """;
         return await _connection.QuerySingleOrDefaultAsync<ErrorEvent>(sql, new { Id = id });
     }
 }

@@ -9,6 +9,12 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.3"/>
+        <PackageReference Include="Dapper" Version="2.1.72"/>
+        <PackageReference Include="Npgsql" Version="10.0.1"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Combo-BugSnitch\Combo-BugSnitch.csproj"/>
     </ItemGroup>
 
 </Project>

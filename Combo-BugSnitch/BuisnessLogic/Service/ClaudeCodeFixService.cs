@@ -1,0 +1,188 @@
+﻿using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Combo_BugSnitch.BuisnessLogic.Model;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Combo_BugSnitch.BuisnessLogic.Service;
+
+public class ClaudeCodeFixService : IClaudeCodeFixService
+{
+    private readonly HttpClient _httpClient;
+    private readonly IConfiguration _config;
+    private readonly ILogger<ClaudeCodeFixService> _logger;
+    public readonly bool _useMock = true;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    public ClaudeCodeFixService(
+        IHttpClientFactory httpClientFactory,
+        IConfiguration config,
+        ILogger<ClaudeCodeFixService> logger)
+    {
+        _httpClient = httpClientFactory.CreateClient("Anthropic");
+        _config = config;
+        _logger = logger;
+    }
+
+    public async Task<ClaudeAnalysis> AnalyzeAsync(string errorLog, Dictionary<string, string> fileContents)
+    {
+        if (_useMock)
+        {
+            _logger.LogInformation("Anthropic:UseMock is enabled — returning mock analysis.");
+            return BuildMockAnalysis();
+        }
+
+        var model = _config["Anthropic:Model"] ?? "claude-sonnet-4-6";
+
+        var filesSection = fileContents.Count > 0
+            ? string.Join("\n\n", fileContents.Select(kv =>
+                $"### {kv.Key}\n```csharp\n{kv.Value}\n```"))
+            : "(No source files could be resolved.)";
+
+        var prompt = $$"""
+            You are a software bug analyst. Analyze the following exception and source files, then respond with ONLY valid JSON — no markdown, no explanation outside the JSON.
+
+            ## Exception Log
+            ```
+            {{errorLog}}
+            ```
+
+            ## Source Files
+            {{filesSection}}
+
+            ## Required JSON Response Format
+            {
+              "summary": "Brief description of the root cause",
+              "fixes": [
+                {
+                  "filePath": "path/to/File.cs",
+                  "explanation": "What is wrong and why this fix works",
+                  "patches": [
+                    {
+                      "oldCode": "exact existing code to replace",
+                      "newCode": "replacement code"
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        var requestBody = new
+        {
+            model,
+            max_tokens = 4096,
+            messages = new[]
+            {
+                new { role = "user", content = prompt }
+            }
+        };
+
+        var json = JsonSerializer.Serialize(requestBody, JsonOptions);
+        var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        var response = await _httpClient.PostAsync("messages", content);
+        var responseBody = await response.Content.ReadAsStringAsync();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("Anthropic API error {Status}: {Body}", response.StatusCode, responseBody);
+            throw new HttpRequestException($"Anthropic API returned {response.StatusCode}: {responseBody}");
+        }
+
+        using var doc = JsonDocument.Parse(responseBody);
+        var text = doc.RootElement
+            .GetProperty("content")[0]
+            .GetProperty("text")
+            .GetString() ?? string.Empty;
+        
+        return ParseAnalysis(text);
+    }
+
+    private static ClaudeAnalysis BuildMockAnalysis() => new()
+    {
+        Summary = "InvalidOperationException thrown by Dapper's QueryFirstAsync when no RentalAdvert " +
+                  "row matches the given PropertyObjectId and a non-expired ExpirationDate. " +
+                  "QueryFirstAsync throws if the result set is empty; the caller in Handle then " +
+                  "dereferences the result unconditionally, crashing at line 107.",
+        Fixes =
+        [
+            new FileFix
+            {
+                FilePath = "/src/Combo.Api/Features/PropertyObject/Advertisement/Queries/GetAdvertisement.cs",
+                Explanation = "Switch QueryFirstAsync to QueryFirstOrDefaultAsync so that a missing " +
+                              "advert returns null instead of throwing. Then guard in Handle: if the " +
+                              "advert is null return a 404 result before any property access.",
+                Patches =
+                [
+                    new CodePatch
+                    {
+                        OldCode = "return await _Connection.QueryFirstAsync<Advert>(@\"",
+                        NewCode = "return await _Connection.QueryFirstOrDefaultAsync<Advert>(@\""
+                    },
+                    new CodePatch
+                    {
+                        OldCode =
+                            """
+			Result result = new Result
+			{
+				Advert = await GetPropertyObject(request)
+			};
+
+			if (result.Advert.ShowLogoAndBrandInAdvert)
+""",
+                        NewCode =
+                            """
+			Result result = new Result
+			{
+				Advert = await GetPropertyObject(request)
+			};
+
+			if (result.Advert is null)
+				return new NotFoundObjectResult(new { error = $"No active advertisement found for PropertyObjectId {request.PropertyObjectId}." });
+
+			if (result.Advert.ShowLogoAndBrandInAdvert)
+"""
+                    }
+                ]
+            }
+        ]
+    };
+
+    private ClaudeAnalysis ParseAnalysis(string text)
+    {
+        var start = text.IndexOf('{');
+        var end = text.LastIndexOf('}');
+
+        if (start < 0 || end < 0 || end <= start)
+        {
+            _logger.LogWarning("Could not locate JSON object in Claude response. Raw: {Text}", text);
+            return new ClaudeAnalysis { Summary = "Could not parse Claude response." };
+        }
+
+        var jsonSlice = text[start..(end + 1)];
+
+        try
+        {
+            return JsonSerializer.Deserialize<ClaudeAnalysis>(jsonSlice, JsonOptions)
+                   ?? new ClaudeAnalysis { Summary = "Empty response from Claude." };
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogError(ex, "Failed to deserialize Claude analysis JSON: {Json}", jsonSlice);
+            return new ClaudeAnalysis { Summary = "Failed to deserialize Claude response." };
+        }
+    }
+}
+
+public interface IClaudeCodeFixService
+{
+    Task<ClaudeAnalysis> AnalyzeAsync(string errorLog, Dictionary<string, string> fileContents);
+}

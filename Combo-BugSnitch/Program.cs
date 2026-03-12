@@ -28,13 +28,16 @@ KubernetesLogWatcherService k8sLogWatcher = new(errorEventRepo, slackService);
 await k8sLogWatcher.ExecuteAsync(cts.Token);
 
 
-//Spara logg
-    //-Skapa databas
-//Slack alert
+//Spara logg                            DONE
+// - Skapa databas                      DONE
+//Slack alert                           DONE
 
 //----API:et----//
-//Endpoint to recieve ticket-id
-//Create branch
+//Endpoint to recieve ticket-id         DONE
+//HERE !!!!
+
+//Get the errorEvent
+//Create branch                         
 //AI-analyze
 //Commit & push
 //JIRA integration.

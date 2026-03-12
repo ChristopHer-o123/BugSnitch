@@ -46,9 +46,7 @@ public class SlackService
                 }
             };
             var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
-            var response =
-                await _httpClient.PostAsync(
-                    "***REMOVED***", content);
+            var response = await _httpClient.PostAsync("***REMOVED***", content);
             if (!response.IsSuccessStatusCode)
                 Console.WriteLine($"Failed to send message to Slack. Status code: {response.StatusCode}");
             else

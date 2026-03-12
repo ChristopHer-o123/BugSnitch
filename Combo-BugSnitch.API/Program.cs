@@ -1,41 +1,87 @@
-var builder = WebApplication.CreateBuilder(args);
+using System.Data;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Combo_BugSnitch.BuisnessLogic.Features;
+using Combo_BugSnitch.BuisnessLogic.Model;
+using Combo_BugSnitch.BuisnessLogic.Model;
+using Combo_BugSnitch.BuisnessLogic.Repo;
+using Combo_BugSnitch.BuisnessLogic.Service;
+using Microsoft.AspNetCore.Mvc;
+using Npgsql;
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseUrls("http://+:5014");
 builder.Services.AddOpenApi();
+
+var connectionString = builder.Configuration.GetConnectionString("Postgres")
+    ?? throw new InvalidOperationException("Connection string 'Postgres' is missing.");
+
+builder.Services.AddScoped<IDbConnection>(_ => new NpgsqlConnection(connectionString));
+builder.Services.AddScoped<IErrorEventRepo, ErrorEventRepo>();
+builder.Services.AddScoped<IGitService, GitService>();
+builder.Services.AddScoped<GitHandler>();
+builder.Services.AddScoped<IClaudeCodeFixService, ClaudeCodeFixService>();
+
+builder.Services.AddHttpClient("Anthropic", client =>
+{
+    client.BaseAddress = new Uri("https://api.anthropic.com/v1/");
+    client.DefaultRequestHeaders.Add("x-api-key", builder.Configuration["Anthropic:ApiKey"] ?? string.Empty);
+    client.DefaultRequestHeaders.Add("anthropic-version", "2023-06-01");
+});
+
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
-{
     app.MapOpenApi();
-}
 
-app.UseHttpsRedirection();
-
-var summaries = new[]
+app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler) =>
 {
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+    var result = new BugAnalysisResult();
+    var data = JsonSerializer.Deserialize<SlackActionPayload>(payload);
+    var action = data.Actions.First();
+    var errorEventId = action.Value;
 
-app.MapGet("/weatherforecast", () =>
+    var errorEvent = await errorEventRepo.GetByIdAsync(int.Parse(errorEventId));
+    var extractedLog = StackTraceParser.ExtractFiles(errorEvent.LogSnippet);
+    var repoPath = LocalBase.GetRepoPath(errorEvent);
+    var fileContents = await Reader.FileContents(extractedLog, repoPath, result);
+    //CALL CLAUDE
+    ClaudeAnalysis analysis;
+    try
     {
-        var forecast = Enumerable.Range(1, 5).Select(index =>
-                new WeatherForecast
-                (
-                    DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-                    Random.Shared.Next(-20, 55),
-                    summaries[Random.Shared.Next(summaries.Length)]
-                ))
-            .ToArray();
-        return forecast;
-    })
-    .WithName("GetWeatherForecast");
+        analysis = await claudeCodeFixService.AnalyzeAsync(errorEvent.LogSnippet, fileContents);
+    }
+    catch (Exception ex)
+    {
+        // _logger.LogError(ex, "Claude analysis failed");
+        result.Errors.Add($"Claude analysis failed: {ex.Message}");
+        return Results.BadRequest(result);
+    }
+    result.Summary = analysis.Summary;
+    result.Fixes = analysis.Fixes;
+    
+    gitHandler.CreateNewGitBranch(repoPath, result);
+    await Reader.ApplyPatches(result, repoPath);
+    gitHandler.Commit(repoPath, result);
+    //Update status in db. 
+    //Send slack message 
+    return Results.Ok($"Handling error event {errorEventId}");
+}).DisableAntiforgery();
 
 app.Run();
 
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
+public class SlackActionPayload
 {
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+    [JsonPropertyName("actions")]
+    public List<SlackAction> Actions { get; set; }
+}
+
+public class SlackAction
+{
+    [JsonPropertyName("action_id")]
+    public string ActionId { get; set; }
+
+    [JsonPropertyName("value")]
+    public string Value { get; set; }
 }
