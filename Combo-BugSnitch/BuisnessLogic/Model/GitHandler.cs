@@ -53,6 +53,7 @@ public class GitHandler
             }
             catch (Exception ex)
             {
+                Console.WriteLine(ex);
                 result.Errors.Add($"Git commit/push failed: {ex.Message}");
             }
         }

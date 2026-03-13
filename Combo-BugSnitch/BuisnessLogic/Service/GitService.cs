@@ -23,6 +23,7 @@ public class GitService : IGitService
         {
             branchName = branchPrefix;
         }
+
         Run(repoPath, "checkout main");
         Run(repoPath, "pull");
         Run(repoPath, $"checkout -b {branchName}");
@@ -32,28 +33,28 @@ public class GitService : IGitService
     /// <summary>Stages all modified tracked files, commits, and pushes the current branch.</summary>
     public void CommitAndPush(string repoPath, string commitMessage, string branch)
     {
-        var msgFile = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(msgFile, commitMessage);
             Run(repoPath, "add -u");
-            Run(repoPath, $"commit -F \"{msgFile}\"");
+            Run(repoPath, ["commit", "-m", commitMessage]);
             if (_config.KubernetesWatcher.Git.Push)
             {
                 Run(repoPath, $"push -u origin {branch}");
             }
             Run(repoPath, "checkout main");
         }
-        finally
+        catch (Exception e)
         {
-            File.Delete(msgFile);
+            Console.WriteLine(e);
+            throw;
         }
     }
 
     public async Task<string?> CreatePullRequestAsync(string branch, string title, string description)
     {
         var ado = _config.AzureDevOps;
-        var url = $"https://dev.azure.com/{ado.Organization}/{ado.Project}/_apis/git/repositories/{ado.RepositoryName}/pullrequests?api-version=7.1";
+        var url =
+            $"https://dev.azure.com/{ado.Organization}/{ado.Project}/_apis/git/repositories/{ado.RepositoryName}/pullrequests?api-version=7.1";
 
         var body = JsonSerializer.Serialize(new
         {
@@ -81,6 +82,31 @@ public class GitService : IGitService
         return $"https://dev.azure.com/{ado.Organization}/{ado.Project}/_git/{ado.RepositoryName}/pullrequest/{prId}";
     }
 
+    private void Run(string workingDir, string[] args)
+    {
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        foreach (var arg in args)
+            psi.ArgumentList.Add(arg);
+
+        using var process = Process.Start(psi)
+                            ?? throw new InvalidOperationException("Failed to start git process.");
+
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException(
+                $"git {string.Join(" ", args)} failed (exit {process.ExitCode}): {stderr.Trim()}");
+    }
+
     private void Run(string workingDir, string arguments)
     {
         var psi = new ProcessStartInfo("git", arguments)
@@ -99,12 +125,34 @@ public class GitService : IGitService
         var stderr = process.StandardError.ReadToEnd();
         process.WaitForExit();
 
-        // if (!string.IsNullOrWhiteSpace(stdout))
-        //     _logger.LogDebug("git {Args} stdout: {Out}", arguments, stdout);
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException(
+                $"git {arguments} failed (exit {process.ExitCode}): {stderr.Trim()}");
+    }
+
+    private string RunWithOutput(string workingDir, string arguments)
+    {
+        var psi = new ProcessStartInfo("git", arguments)
+        {
+            WorkingDirectory = workingDir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        using var process = Process.Start(psi)
+                            ?? throw new InvalidOperationException("Failed to start git process.");
+
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
 
         if (process.ExitCode != 0)
             throw new InvalidOperationException(
                 $"git {arguments} failed (exit {process.ExitCode}): {stderr.Trim()}");
+
+        return stdout;
     }
 }
 

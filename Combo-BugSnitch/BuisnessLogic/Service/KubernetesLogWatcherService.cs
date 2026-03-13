@@ -115,7 +115,7 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
         var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
         if (!alreadyHandled)
         {
-            Console.Beep(1000, 2000); // frekvens 1000 Hz, 500 ms //TODO REMOVE
+            // Console.Beep(1000, 2000); // frekvens 1000 Hz, 500 ms //TODO REMOVE
             ErrorEvent ev = new ErrorEvent
             {
                 ErrorHash = null,
