@@ -6,6 +6,12 @@ namespace Combo_BugSnitch.BuisnessLogic.Service;
 
 public class GitService : IGitService
 {
+    private readonly Config _config;
+
+    public GitService(Config config)
+    {
+        _config = config;
+    }
 
     public string CreateBranch(string repoPath, string branchPrefix)
     {
@@ -17,19 +23,25 @@ public class GitService : IGitService
         Run(repoPath, "checkout main");
         Run(repoPath, "pull");
         Run(repoPath, $"checkout -b {branchName}");
-        // _logger.LogInformation("Created git branch {Branch} in {Repo}", branchName, repoPath);
         return branchName;
     }
 
     /// <summary>Stages all modified tracked files, commits, and pushes the current branch.</summary>
     public void CommitAndPush(string repoPath, string commitMessage, string branch)
     {
-        Run(repoPath, "add -u");
-        Run(repoPath, $"commit -m \"{commitMessage}\"");
-        // Run(repoPath, $"push -u origin {branch}");
-        // Run(repoPath, "checkout main");
-        // _logger.LogInformation("Committed (!and pushed branch) {Branch}", branch);
-        // _logger.LogInformation($"Commit-message was: {commitMessage}");
+        if (_config.KubernetesWatcher.Git.Commit && _config.KubernetesWatcher.Git.Push)
+        {
+            Run(repoPath, "add -u");
+            Run(repoPath, $"commit -m \"{commitMessage}\"");
+            Run(repoPath, $"push -u origin {branch}");
+            Run(repoPath, "checkout main");
+        }
+        else if (_config.KubernetesWatcher.Git.Commit)
+        {
+            Run(repoPath, "add -u");
+            Run(repoPath, $"commit -m \"{commitMessage}\"");
+            Run(repoPath, "checkout main");
+        }
     }
 
     private void Run(string workingDir, string arguments)

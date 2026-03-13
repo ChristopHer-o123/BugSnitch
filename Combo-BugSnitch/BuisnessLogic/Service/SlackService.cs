@@ -1,60 +1,122 @@
-﻿using System.Text;
+using System.Text;
 using Newtonsoft.Json;
 
 namespace Combo_BugSnitch.BuisnessLogic.Service;
 
-public class SlackService
+public class SlackService : ISlackService
 {
-    // private readonly IConfiguration _config;
-    //
-    // public SlackService(IConfiguration config)
-    // {
-    //     _config = config;
-    // }
+    private readonly Config _config;
+    private static readonly HttpClient HttpClient = new();
+
+    public SlackService(Config config)
+    {
+        _config = config;
+    }
 
     public async Task SendMessageAsync(string message, int errorEventId, bool log = false)
     {
-        var channel = "combo-ai";
-
-        HttpClient _httpClient = new HttpClient();
-        try
+        var payload = new
         {
-            var payload = new
+            
+            channel = _config.Slack.Channel,
+            blocks = new object[]
             {
-                channel = "combo-ai",
-                blocks = new object[]
+                new
                 {
-                    new
+                    type = "section",
+                    text = new { type = "mrkdwn", text = $"{message}" }
+                },
+                new
+                {
+                    type = "actions",
+                    elements = new[]
                     {
-                        type = "section",
-                        text = new { type = "mrkdwn", text = $"*Ai-Of-Sauron*\n{message}" }
-                    },
-                    new
-                    {
-                        type = "actions",
-                        elements = new[]
+                        new
                         {
-                            new
-                            {
-                                type = "button",
-                                text = new { type = "plain_text", text = "Handle" },
-                                value = errorEventId.ToString(),
-                                action_id = "handle_error_event"
-                            }
+                            type = "button",
+                            text = new { type = "plain_text", text = "✅ Handle" },
+                            value = errorEventId.ToString(),
+                            action_id = "handle_error_event",
+                            style = "primary"
+                        },
+                        new
+                        {
+                            type = "button",
+                            text = new { type = "plain_text", text = "🚫 Ignore" },
+                            value = errorEventId.ToString(),
+                            action_id = "ignore_error_event",
+                            style = "danger"
                         }
                     }
                 }
-            };
-            var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
-            var response = await _httpClient.PostAsync("***REMOVED***", content);
-            if (!response.IsSuccessStatusCode)
-                Console.WriteLine($"Failed to send message to Slack. Status code: {response.StatusCode}");
-            else
-                Console.WriteLine("Message sent to Slack successfully!");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"An error occurred: {ex.Message}");
-        }
+            }
+        };
+
+        var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+        var response = await HttpClient.PostAsync(_config.Slack.WebhookUrl, content);
+        if (!response.IsSuccessStatusCode)
+            Console.WriteLine($"Failed to send message to Slack. Status code: {response.StatusCode}");
+        else
+            Console.WriteLine("Message sent to Slack successfully!");
     }
+
+    public async Task ReplaceMessageAsync(string responseUrl, string text)
+    {
+        var payload = new
+        {
+            replace_original = true,
+            blocks = new object[]
+            {
+                new
+                {
+                    type = "section",
+                    text = new { type = "mrkdwn", text = text }
+                }
+            }
+        };
+
+        var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+        var response = await HttpClient.PostAsync(responseUrl, content);
+        if (!response.IsSuccessStatusCode)
+            Console.WriteLine($"Failed to replace Slack message. Status code: {response.StatusCode}");
+    }
+
+    public async Task UpdateStatusAsync(string channelId, string messageTs, string statusText)
+    {
+        var token = "***REMOVED***";
+
+        var payload = new
+        {
+            channel = channelId,
+            ts = messageTs,
+            text = $"*Ai-Of-Sauron*\n{statusText}",
+            blocks = new object[]
+            {
+                new
+                {
+                    type = "section",
+                    text = new { type = "mrkdwn", text = $"*Ai-Of-Sauron*\n{statusText}" }
+                }
+            }
+        };
+
+        var request = new HttpRequestMessage(HttpMethod.Post, _config.Slack.UpdateUrl);
+        request.Headers.Add("Authorization", $"Bearer {token}");
+        request.Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+
+        var response = await HttpClient.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+
+        // Slack always returns HTTP 200 — check the JSON body for the real result
+        var slackResponse = JsonConvert.DeserializeObject<dynamic>(body);
+        if (slackResponse?.ok != true)
+            Console.WriteLine($"Slack chat.update failed: {body}");
+    }
+}
+
+public interface ISlackService
+{
+    Task SendMessageAsync(string message, int errorEventId, bool log = false);
+    Task ReplaceMessageAsync(string responseUrl, string text);
+    Task UpdateStatusAsync(string channelId, string messageTs, string statusText);
 }

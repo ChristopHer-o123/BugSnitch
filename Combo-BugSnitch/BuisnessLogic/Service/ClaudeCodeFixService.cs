@@ -11,8 +11,8 @@ public class ClaudeCodeFixService : IClaudeCodeFixService
 {
     private readonly HttpClient _httpClient;
     private readonly IConfiguration _config;
+    private readonly Config config;
     private readonly ILogger<ClaudeCodeFixService> _logger;
-    public readonly bool _useMock = true;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -24,22 +24,23 @@ public class ClaudeCodeFixService : IClaudeCodeFixService
     public ClaudeCodeFixService(
         IHttpClientFactory httpClientFactory,
         IConfiguration config,
-        ILogger<ClaudeCodeFixService> logger)
+        ILogger<ClaudeCodeFixService> logger, Config config1)
     {
         _httpClient = httpClientFactory.CreateClient("Anthropic");
         _config = config;
         _logger = logger;
+        this.config = config1;
     }
 
     public async Task<ClaudeAnalysis> AnalyzeAsync(string errorLog, Dictionary<string, string> fileContents)
     {
-        if (_useMock)
+        if (config.Anthropic.UseMock)
         {
             _logger.LogInformation("Anthropic:UseMock is enabled — returning mock analysis.");
             return BuildMockAnalysis();
         }
 
-        var model = _config["Anthropic:Model"] ?? "claude-sonnet-4-6";
+        var model = config.Anthropic.Model;//_config["Anthropic:Model"] ?? "claude-sonnet-4-6";
 
         var filesSection = fileContents.Count > 0
             ? string.Join("\n\n", fileContents.Select(kv =>
@@ -156,6 +157,34 @@ public class ClaudeCodeFixService : IClaudeCodeFixService
         ]
     };
 
+    private static string SanitizeJson(string json)
+    {
+        var sb = new System.Text.StringBuilder(json.Length);
+        var inString = false;
+        for (var i = 0; i < json.Length; i++)
+        {
+            var c = json[i];
+            if (c == '"' && (i == 0 || json[i - 1] != '\\'))
+                inString = !inString;
+
+            if (inString && c < 0x20)
+            {
+                sb.Append(c switch
+                {
+                    '\t' => "\\t",
+                    '\n' => "\\n",
+                    '\r' => "\\r",
+                    _    => $"\\u{(int)c:x4}"
+                });
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+        return sb.ToString();
+    }
+
     private ClaudeAnalysis ParseAnalysis(string text)
     {
         var start = text.IndexOf('{');
@@ -167,7 +196,7 @@ public class ClaudeCodeFixService : IClaudeCodeFixService
             return new ClaudeAnalysis { Summary = "Could not parse Claude response." };
         }
 
-        var jsonSlice = text[start..(end + 1)];
+        var jsonSlice = SanitizeJson(text[start..(end + 1)]);
 
         try
         {

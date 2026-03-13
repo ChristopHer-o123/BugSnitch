@@ -1,4 +1,5 @@
 using System.Data;
+using Combo_BugSnitch.BuisnessLogic.Global;
 using Combo_BugSnitch.BuisnessLogic.Model;
 using Dapper;
 
@@ -10,6 +11,7 @@ public interface IErrorEventRepo
     Task AddAsync(ErrorEvent errorEvent);
     Task UpdateAsync(ErrorEvent errorEvent);
     Task<ErrorEvent?> GetByIdAsync(int id);
+    Task<bool> ErrorSlipAlreadyExits(string logSnippet);
 }
 
 
@@ -31,7 +33,8 @@ public class ErrorEventRepo : IErrorEventRepo
                   log_snippet     TEXT NOT NULL,                                                                                                                     
                   jira_issue_key  TEXT,                                                                                                                              
                   pull_request_id INT,                                                                                                                               
-                  status          INT NOT NULL                                                                                                                       
+                  status          INT NOT NULL,
+                  SystemId        INT                                                                                                                    
               )                                                                                                                                                      
               """;                                                                                                                                                   
           await _connection.ExecuteAsync(sql);                                                                                                                       
@@ -40,8 +43,8 @@ public class ErrorEventRepo : IErrorEventRepo
     public async Task AddAsync(ErrorEvent errorEvent)
     {
         const string sql = """
-            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status)
-            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status)
+            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, SystemId)
+            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId)
             RETURNING id
             """;
 
@@ -72,11 +75,20 @@ public class ErrorEventRepo : IErrorEventRepo
                    log_snippet AS LogSnippet,
                    jira_issue_key  AS JiraIssueKey,
                    pull_request_id AS PullRequestId,
-                   status      AS Status
+                   status      AS Status,
+                   SystemId     AS SystemId
             FROM error_events
             WHERE id = @Id
             """;
         return await _connection.QuerySingleOrDefaultAsync<ErrorEvent>(sql, new { Id = id });
+    }
+    
+    public async Task<bool> ErrorSlipAlreadyExits(string logSnippet)
+    {
+        const string sql = """
+                           SELECT EXISTS(SELECT * FROM error_events WHERE log_snippet = @LogSnippet AND Status = @Open OR status = @Ignored)
+                           """;
+        return await _connection.QuerySingleOrDefaultAsync<bool>(sql, new { LogSnippet = logSnippet, Open = (int)ErrorEventStatus.Open, Ignored = (int)ErrorEventStatus.Ignored });
     }
 }
 

@@ -12,6 +12,5 @@ public class ErrorEvent
     public int? PullRequestId { get; set; }
     public ErrorEventStatus Status { get; set; }
     public Global.System SystemId { get; set; }
-    public string Title { get; set; }
 }
 

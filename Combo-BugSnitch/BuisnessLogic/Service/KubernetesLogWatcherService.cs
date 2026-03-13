@@ -1,20 +1,21 @@
 ﻿using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using Combo_BugSnitch.BuisnessLogic.Features;
 using Combo_BugSnitch.BuisnessLogic.Global;
 using Combo_BugSnitch.BuisnessLogic.Model;
 using Combo_BugSnitch.BuisnessLogic.Repo;
 
 namespace Combo_BugSnitch.BuisnessLogic.Service;
 
-public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackService slackService)
+public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackService slackService, Config config)
 {
+    private readonly Config _config = config;
     private static readonly Regex KubectlPrefixPattern = new(@"^\[.+?\] ", RegexOptions.Compiled);
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var ns = "default";
-        var selector = "app=combo-api";
-
+        var selector = config.KubernetesWatcher.PodLabelSelector; //"app=combo-api";
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -111,35 +112,57 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
 
     private async Task HandleExceptionBlockAsync(string errorLog)
     {
-        var bugTitle = CreateBugTitle(errorLog);
-        ErrorEvent ev = new ErrorEvent
+        Console.Beep(1000, 2000); // frekvens 1000 Hz, 500 ms
+        var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
+        if (!alreadyHandled)
         {
-            ErrorHash = null,
-            CreatedAt = DateTime.Now,
-            LogSnippet = errorLog,
-            JiraIssueKey = null,
-            PullRequestId = null,
-            Status = ErrorEventStatus.Open,
-            SystemId = Global.System.ComboServer,
-            Title = bugTitle
-        };
-
+            ErrorEvent ev = new ErrorEvent
+            {
+                ErrorHash = null,
+                CreatedAt = DateTime.Now,
+                LogSnippet = errorLog,
+                JiraIssueKey = null,
+                PullRequestId = null,
+                Status = ErrorEventStatus.Open,
+                SystemId = Global.System.ComboServer
+            };
         
-        var message = $"""
-                       * 🟢 BugSnitch detected exception in pod logs 🟢 *
-                       "*────────────────────────────────*"
-                       *System:* {ev.SystemId.ToString()}
-                       *Title:* {ev.Title}
-                       "*────────────────────────────────*"
-                       """;
+            var bugTitle = BugHandler.CreateBugTitle(errorLog);
+            var exceptionMessage = BugHandler.ExtractExceptionMessage(errorLog);
+            var topFrame = BugHandler.ExtractTopSourceFrame(errorLog);
+            var timestamp = ev.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
 
-        await errorEventRepo.AddAsync(ev);
-        await slackService.SendMessageAsync(message, ev.Id);
+            var message = $"""
+                           🔴 *Exception Detected in pod logs* 🔴
+                           *────────────────────────────────*
+                           *System:* {ev.SystemId}    *Time:* {timestamp}
+                           *────────────────────────────────*
+                           *Title:* {bugTitle}
+                           {(exceptionMessage != null ? $"*Message:* _{exceptionMessage}_" : "")}
+                           {(topFrame != null ? $"*Location:* `{topFrame}`" : "")}
+                           *────────────────────────────────*
+                           """;
 
-        Console.WriteLine();
-        Console.WriteLine("----- Exception detected in pod logs — sent message to slack -----");
-        Console.WriteLine();
+            await errorEventRepo.AddAsync(ev);
+            await slackService.SendMessageAsync(message, ev.Id);
+
+            Console.WriteLine();
+            Console.WriteLine("----- Exception detected in pod logs — sent message to slack -----");
+            Console.WriteLine();
+        }
     }
+
+    // private static string? ExtractExceptionMessage(string log)
+    // {
+    //     var match = Regex.Match(log, @"(?:System\.)?\w+Exception:\s*(.+)");
+    //     return match.Success ? match.Groups[1].Value.Trim() : null;
+    // }
+    //
+    // private static string? ExtractTopSourceFrame(string log)
+    // {
+    //     var match = Regex.Match(log, @"in\s+(/src/[\w/\\.:\-]+\.cs):line\s+(\d+)");
+    //     return match.Success ? $"{match.Groups[1].Value}:line {match.Groups[2].Value}" : null;
+    // }
 
     private string BuildKubectlArgs(string ns, string selector)
     {
@@ -152,14 +175,14 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
         return args;
     }
     
-    public static string CreateBugTitle(string log)
-    {
-        var exceptionMatch = Regex.Match(log, @"System\.(\w+Exception)");
-        var methodMatch = Regex.Match(log, @"at\s+([\w\.]+)\(");
-
-        var exception = exceptionMatch.Success ? exceptionMatch.Groups[1].Value : "Exception";
-        var method = methodMatch.Success ? methodMatch.Groups[1].Value : "UnknownMethod";
-
-        return $"{exception} in {method}";
-    }
+    // public static string CreateBugTitle(string log)
+    // {
+    //     var exceptionMatch = Regex.Match(log, @"System\.(\w+Exception)");
+    //     var methodMatch = Regex.Match(log, @"at\s+([\w\.]+)\(");
+    //
+    //     var exception = exceptionMatch.Success ? exceptionMatch.Groups[1].Value : "Exception";
+    //     var method = methodMatch.Success ? methodMatch.Groups[1].Value : "UnknownMethod";
+    //
+    //     return $"{exception} in {method}";
+    // }
 }

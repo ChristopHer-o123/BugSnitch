@@ -2,7 +2,7 @@ using Combo_BugSnitch.BuisnessLogic.Model;
 
 namespace Combo_BugSnitch.BuisnessLogic.Features;
 
-public class Reader
+public class ReaderWriter
 {
     private static readonly string containerPrefix = "/src/";
 
