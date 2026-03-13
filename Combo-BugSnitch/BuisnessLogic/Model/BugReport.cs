@@ -41,5 +41,6 @@ public class BugAnalysisResult
     public List<FileFix> Fixes { get; set; } = new();
     public List<string> AppliedFiles { get; set; } = new();
     public string? GitBranch { get; set; }
+    public string? PullRequestUrl { get; set; }
     public List<string> Errors { get; set; } = new();
 }

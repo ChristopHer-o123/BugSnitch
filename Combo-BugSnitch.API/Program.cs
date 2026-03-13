@@ -51,10 +51,12 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
 
     if (errorEvent == null)
     {
+        var idNotFoundMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.IdNotFound, result);
+        await slackService.ReplaceMessageAsync(data.ResponseUrl, idNotFoundMessage);
         return Results.BadRequest($"Could not find error event with id: {errorEventId}");
     }
     
-    //Ingore code (If cation value = Ignore)
+ 
     if (action.ActionId == "ignore_error_event")
     {
         errorEvent.Status = ErrorEventStatus.Ignored;
@@ -82,11 +84,11 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     result.Summary = analysis.Summary;
     result.Fixes = analysis.Fixes;
     
-    //IF claude fails?
+    //IF claude fails? ReplaceMessageAsync as failed - can i keep buttons? Think not... :/ 
     
     gitHandler.CreateNewGitBranch(repoPath, result);
     await ReaderWriter.ApplyPatches(result, repoPath);
-    gitHandler.Commit(repoPath, result);
+    await gitHandler.Commit(repoPath, result);
   
     errorEvent.Status = ErrorEventStatus.Closed;
     await errorEventRepo.UpdateAsync(errorEvent);

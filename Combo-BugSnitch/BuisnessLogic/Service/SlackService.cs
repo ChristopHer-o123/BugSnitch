@@ -34,7 +34,7 @@ public class SlackService : ISlackService
                         new
                         {
                             type = "button",
-                            text = new { type = "plain_text", text = "✅ Handle" },
+                            text = new { type = "plain_text", text = "🤖 Handle" },
                             value = errorEventId.ToString(),
                             action_id = "handle_error_event",
                             style = "primary"

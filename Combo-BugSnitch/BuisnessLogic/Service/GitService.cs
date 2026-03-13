@@ -1,4 +1,7 @@
 ﻿using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using Combo_BugSnitch.BuisnessLogic.Model;
 using Microsoft.Extensions.Logging;
 
@@ -29,19 +32,53 @@ public class GitService : IGitService
     /// <summary>Stages all modified tracked files, commits, and pushes the current branch.</summary>
     public void CommitAndPush(string repoPath, string commitMessage, string branch)
     {
-        if (_config.KubernetesWatcher.Git.Commit && _config.KubernetesWatcher.Git.Push)
+        var msgFile = Path.GetTempFileName();
+        try
         {
+            File.WriteAllText(msgFile, commitMessage);
             Run(repoPath, "add -u");
-            Run(repoPath, $"commit -m \"{commitMessage}\"");
-            Run(repoPath, $"push -u origin {branch}");
+            Run(repoPath, $"commit -F \"{msgFile}\"");
+            if (_config.KubernetesWatcher.Git.Push)
+            {
+                Run(repoPath, $"push -u origin {branch}");
+            }
             Run(repoPath, "checkout main");
         }
-        else if (_config.KubernetesWatcher.Git.Commit)
+        finally
         {
-            Run(repoPath, "add -u");
-            Run(repoPath, $"commit -m \"{commitMessage}\"");
-            Run(repoPath, "checkout main");
+            File.Delete(msgFile);
         }
+    }
+
+    public async Task<string?> CreatePullRequestAsync(string branch, string title, string description)
+    {
+        var ado = _config.AzureDevOps;
+        var url = $"https://dev.azure.com/{ado.Organization}/{ado.Project}/_apis/git/repositories/{ado.RepositoryName}/pullrequests?api-version=7.1";
+
+        var body = JsonSerializer.Serialize(new
+        {
+            title,
+            description,
+            sourceRefName = $"refs/heads/{branch}",
+            targetRefName = $"refs/heads/{ado.TargetBranch}"
+        });
+
+        using var client = new HttpClient();
+        var token = Convert.ToBase64String(Encoding.ASCII.GetBytes($":{ado.Pat}"));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", token);
+
+        var response = await client.PostAsync(url, new StringContent(body, Encoding.UTF8, "application/json"));
+        var responseBody = await response.Content.ReadAsStringAsync();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            Console.WriteLine($"Failed to create PR: {responseBody}");
+            return null;
+        }
+
+        using var doc = JsonDocument.Parse(responseBody);
+        var prId = doc.RootElement.GetProperty("pullRequestId").GetInt32();
+        return $"https://dev.azure.com/{ado.Organization}/{ado.Project}/_git/{ado.RepositoryName}/pullrequest/{prId}";
     }
 
     private void Run(string workingDir, string arguments)
@@ -75,4 +112,5 @@ public interface IGitService
 {
     string CreateBranch(string repoPath, string branchPrefix);
     void CommitAndPush(string repoPath, string commitMessage, string branch);
+    Task<string?> CreatePullRequestAsync(string branch, string title, string description);
 }

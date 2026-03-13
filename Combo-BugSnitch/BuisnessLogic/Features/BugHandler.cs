@@ -30,6 +30,9 @@ public class BugHandler
 
     public static string CreateBugDescription(ErrorEvent errorEvent, slackReponseType responseType, BugAnalysisResult result)
     {
+        if (responseType == slackReponseType.IdNotFound)
+            return "🔴 EventId not found. This message was deleted 🔴";
+        
         var bugTitle = CreateBugTitle(errorEvent.LogSnippet);
         var exceptionMessage = ExtractExceptionMessage(errorEvent.LogSnippet);
         var topFrame = ExtractTopSourceFrame(errorEvent.LogSnippet);
@@ -44,7 +47,7 @@ public class BugHandler
                 customizedResponse.Color = "🔴";
                 break;
             case slackReponseType.Handled:
-                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n Summary: {result.Summary}\nJira Issue Key: XXX\nPullRequestId: {result.GitBranch}";
+                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n Summary: {result.Summary}\n - Jira Issue Key:  \n{result.GitBranch}\n - PullRequest: \n{result.PullRequestUrl}";
                 customizedResponse.Color = "🟢";
                 break;
             case slackReponseType.Ignored:
@@ -52,6 +55,8 @@ public class BugHandler
                 customizedResponse.Color = "🟡";
                 break;
         }
+
+        
         
         var message = $""" 
                        {customizedResponse.Color} *Exception Detected in pod logs* {customizedResponse.Color}
@@ -61,8 +66,10 @@ public class BugHandler
                        *Title:* {bugTitle}
                        {(exceptionMessage != null ? $"*Message:* _{exceptionMessage}_" : "")}
                        {(topFrame != null ? $"*Location:* `{topFrame}`" : "")}
-                       *────────────────────────────────*
                        {customizedResponse.Message}
+                       
+                       *────────────────────────────────*
+                       
                        """;
         return message;
     }
@@ -79,4 +86,5 @@ public enum slackReponseType
     Handled = 1,
     Ignored = 2,
     Failed = 3,
+    IdNotFound = 4
 }

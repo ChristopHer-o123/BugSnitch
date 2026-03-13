@@ -112,10 +112,10 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
 
     private async Task HandleExceptionBlockAsync(string errorLog)
     {
-        Console.Beep(1000, 2000); // frekvens 1000 Hz, 500 ms
         var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
         if (!alreadyHandled)
         {
+            Console.Beep(1000, 2000); // frekvens 1000 Hz, 500 ms //TODO REMOVE
             ErrorEvent ev = new ErrorEvent
             {
                 ErrorHash = null,
@@ -140,7 +140,9 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
                            *Title:* {bugTitle}
                            {(exceptionMessage != null ? $"*Message:* _{exceptionMessage}_" : "")}
                            {(topFrame != null ? $"*Location:* `{topFrame}`" : "")}
+                          
                            *────────────────────────────────*
+                           
                            """;
 
             await errorEventRepo.AddAsync(ev);

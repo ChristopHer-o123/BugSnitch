@@ -7,6 +7,7 @@
     public KubernetesWatcher KubernetesWatcher { get; set; }
     public BugReport BugReport { get; set; }
     public Slack Slack { get; set; }
+    public AzureDevOps AzureDevOps { get; set; }
 }
 
 public class Logging
@@ -56,6 +57,15 @@ public class BugReport
     public string LocalServerBasePath { get; set; }
     public string LocalClientBasePath { get; set; }
     public string LocalBrBasePath { get; set; }
+}
+
+public class AzureDevOps
+{
+    public string Organization { get; set; }
+    public string Project { get; set; }
+    public string RepositoryName { get; set; }
+    public string Pat { get; set; }
+    public string TargetBranch { get; set; } = "main";
 }
 
 public class Slack
