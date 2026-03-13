@@ -40,7 +40,7 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
-app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, ISlackService slackService) =>
+app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, ISlackService slackService, ILogger<Program> logger) =>
 {
     var result = new BugAnalysisResult();
     var data = JsonSerializer.Deserialize<SlackActionPayload>(payload);
@@ -84,20 +84,26 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     result.Summary = analysis.Summary;
     result.Fixes = analysis.Fixes;
     
-    //IF claude fails? ReplaceMessageAsync as failed - can i keep buttons? Think not... :/ 
-    
-    gitHandler.CreateNewGitBranch(repoPath, result);
-    await ReaderWriter.ApplyPatches(result, repoPath);
-    await gitHandler.Commit(repoPath, result);
-  
-    errorEvent.Status = ErrorEventStatus.Closed;
-    await errorEventRepo.UpdateAsync(errorEvent);
-    
-    var successfulMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Handled, result);
-    await slackService.ReplaceMessageAsync(data.ResponseUrl, successfulMessage);
+    try
+    {
+        gitHandler.CreateNewGitBranch(repoPath, result);
+        await ReaderWriter.ApplyPatches(result, repoPath);
+        await gitHandler.Commit(repoPath, result);
 
-    
-    return Results.Ok($"Handling error event {errorEventId}");
+        errorEvent.Status = ErrorEventStatus.Closed;
+        await errorEventRepo.UpdateAsync(errorEvent);
+
+        var successfulMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Handled, result);
+        await slackService.ReplaceMessageAsync(data.ResponseUrl, successfulMessage);
+        return Results.Ok($"Handling error event {errorEventId}");
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "Failed to handle error event {ErrorEventId}", errorEventId);
+        var failedMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Failed, result);
+        await slackService.ReplaceMessageAsync(data.ResponseUrl, failedMessage);
+        return Results.Problem("Something went wrong");
+    }
 }).DisableAntiforgery();
 
 app.Run();
