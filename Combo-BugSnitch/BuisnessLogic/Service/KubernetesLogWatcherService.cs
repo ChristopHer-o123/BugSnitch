@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Combo_BugSnitch.BuisnessLogic.Features;
@@ -12,15 +12,15 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
 {
     private readonly Config _config = config;
     private static readonly Regex KubectlPrefixPattern = new(@"^\[.+?\] ", RegexOptions.Compiled);
-    public async Task ExecuteAsync(CancellationToken stoppingToken)
+
+    public async Task ExecuteAsync(CancellationToken stoppingToken, WatcherProfile profile)
     {
         var ns = "default";
-        var selector = config.KubernetesWatcher.PodLabelSelector; //"app=combo-api";
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await StreamLogsAsync(ns, selector, stoppingToken);
+                await StreamLogsAsync(ns, profile, stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -34,9 +34,9 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
         }
     }
 
-    private async Task StreamLogsAsync(string ns, string selector, CancellationToken ct)
+    private async Task StreamLogsAsync(string ns, WatcherProfile profile, CancellationToken ct)
     {
-        var args = BuildKubectlArgs(ns, selector);
+        var args = BuildKubectlArgs(ns, profile.Selector);
         var psi = new ProcessStartInfo("kubectl", args)
         {
             RedirectStandardOutput = true,
@@ -59,63 +59,114 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
             }
         });
 
-        StringBuilder currentBlock = null;
-        var inFailBlock = false;
+        StringBuilder? currentBlock = null;
 
-        while (!ct.IsCancellationRequested)
+        if (profile.LogFormat == LogFormat.DotNet)
         {
-            var line = await process.StandardOutput.ReadLineAsync(ct);
-            if (line is null) break;
+            var inFailBlock = false;
 
-            var logLine = KubectlPrefixPattern.Replace(line, string.Empty);
-
-            var isNewLogEntry = logLine.StartsWith("fail:") || logLine.StartsWith("info:") ||
-                                logLine.StartsWith("warn:") || logLine.StartsWith("dbug:") ||
-                                logLine.StartsWith("crit:");
-
-            if (logLine.StartsWith("fail:"))
+            while (!ct.IsCancellationRequested)
             {
-                if (currentBlock != null)
-                    await HandleExceptionBlockAsync(currentBlock.ToString());
+                var line = await process.StandardOutput.ReadLineAsync(ct);
+                if (line is null) break;
 
-                currentBlock = new StringBuilder();
-                inFailBlock = true;
-            }
-            else if (isNewLogEntry)
-            {
-                if (inFailBlock && currentBlock != null)
+                var logLine = KubectlPrefixPattern.Replace(line, string.Empty);
+
+                var isNewLogEntry = logLine.StartsWith("fail:") || logLine.StartsWith("info:") ||
+                                    logLine.StartsWith("warn:") || logLine.StartsWith("dbug:") ||
+                                    logLine.StartsWith("crit:");
+
+                if (logLine.StartsWith("fail:"))
                 {
-                    await HandleExceptionBlockAsync(currentBlock.ToString());
-                    currentBlock = null;
-                    Console.ResetColor();
+                    if (currentBlock != null)
+                        await HandleExceptionBlockAsync(currentBlock.ToString(), profile);
+
+                    currentBlock = new StringBuilder();
+                    inFailBlock = true;
                 }
-                inFailBlock = false;
+                else if (isNewLogEntry)
+                {
+                    if (inFailBlock && currentBlock != null)
+                    {
+                        await HandleExceptionBlockAsync(currentBlock.ToString(), profile);
+                        currentBlock = null;
+                        Console.ResetColor();
+                    }
+                    inFailBlock = false;
+                }
+
+                if (inFailBlock)
+                    Console.ForegroundColor = ConsoleColor.Red;
+
+                Console.WriteLine($"{DateTime.Now} {logLine}");
+
+                if (currentBlock != null)
+                    currentBlock.AppendLine(logLine);
             }
-
-            if (inFailBlock)
-                Console.ForegroundColor = ConsoleColor.Red;
-            
-            Console.WriteLine($"{DateTime.Now} {logLine}");
-
-            if (currentBlock != null)
-                currentBlock.AppendLine(logLine);
         }
+        else // JavaScript
+        {
+            var inErrorBlock = false;
+
+            while (!ct.IsCancellationRequested)
+            {
+                var line = await process.StandardOutput.ReadLineAsync(ct);
+                if (line is null) break;
+
+                var logLine = KubectlPrefixPattern.Replace(line, string.Empty);
+
+                if (!inErrorBlock)
+                {
+                    if (logLine.Contains("TypeError"))
+                    {
+                        currentBlock = new StringBuilder();
+                        inErrorBlock = true;
+                        Console.ForegroundColor = ConsoleColor.Red;
+                    }
+                }
+                else
+                {
+                    // Stack frames start with whitespace; a blank or non-indented line ends the block
+                    var isContinuation = logLine.Length > 0 &&
+                                        (logLine[0] == ' ' || logLine[0] == '\t');
+
+                    if (!isContinuation)
+                    {
+                        await HandleExceptionBlockAsync(currentBlock!.ToString(), profile);
+                        currentBlock = null;
+                        inErrorBlock = false;
+                        Console.ResetColor();
+
+                        // Current line might itself be a new TypeError
+                        if (logLine.Contains("TypeError"))
+                        {
+                            currentBlock = new StringBuilder();
+                            inErrorBlock = true;
+                            Console.ForegroundColor = ConsoleColor.Red;
+                        }
+                    }
+                }
+
+                Console.WriteLine($"{DateTime.Now} {logLine}");
+
+                if (inErrorBlock && currentBlock != null)
+                    currentBlock.AppendLine(logLine);
+            }
+        }
+
         Console.ResetColor();
 
         if (currentBlock != null)
-        {
-            await HandleExceptionBlockAsync(currentBlock.ToString());
-        }
+            await HandleExceptionBlockAsync(currentBlock.ToString(), profile);
 
         await process.WaitForExitAsync(ct);
     }
 
-    private async Task HandleExceptionBlockAsync(string errorLog)
+    private async Task HandleExceptionBlockAsync(string errorLog, WatcherProfile profile)
     {
         var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
         if (!alreadyHandled)
         {
-            // Console.Beep(1000, 2000); // frekvens 1000 Hz, 500 ms //TODO REMOVE
             ErrorEvent ev = new ErrorEvent
             {
                 ErrorHash = null,
@@ -124,12 +175,26 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
                 JiraIssueKey = null,
                 PullRequestId = null,
                 Status = ErrorEventStatus.Open,
-                SystemId = Global.System.ComboServer
+                SystemId = profile.SystemId
             };
-        
-            var bugTitle = BugHandler.CreateBugTitle(errorLog);
-            var exceptionMessage = BugHandler.ExtractExceptionMessage(errorLog);
-            var topFrame = BugHandler.ExtractTopSourceFrame(errorLog);
+
+            string bugTitle;
+            string? exceptionMessage;
+            string? topFrame;
+
+            if (profile.LogFormat == LogFormat.JavaScript)
+            {
+                bugTitle = BugHandler.CreateJsErrorTitle(errorLog);
+                exceptionMessage = BugHandler.ExtractTypeErrorMessage(errorLog);
+                topFrame = null;
+            }
+            else
+            {
+                bugTitle = BugHandler.CreateBugTitle(errorLog);
+                exceptionMessage = BugHandler.ExtractExceptionMessage(errorLog);
+                topFrame = BugHandler.ExtractTopSourceFrame(errorLog);
+            }
+
             var timestamp = ev.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
 
             var message = $"""
@@ -140,31 +205,19 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
                            *Title:* {bugTitle}
                            {(exceptionMessage != null ? $"*Message:* _{exceptionMessage}_" : "")}
                            {(topFrame != null ? $"*Location:* `{topFrame}`" : "")}
-                          
+
                            *────────────────────────────────*
-                           
+
                            """;
 
             await errorEventRepo.AddAsync(ev);
-            await slackService.SendMessageAsync(message, ev.Id);
+            // await slackService.SendMessageAsync(message, ev.Id);
 
             Console.WriteLine();
             Console.WriteLine("----- Exception detected in pod logs — sent message to slack -----");
             Console.WriteLine();
         }
     }
-
-    // private static string? ExtractExceptionMessage(string log)
-    // {
-    //     var match = Regex.Match(log, @"(?:System\.)?\w+Exception:\s*(.+)");
-    //     return match.Success ? match.Groups[1].Value.Trim() : null;
-    // }
-    //
-    // private static string? ExtractTopSourceFrame(string log)
-    // {
-    //     var match = Regex.Match(log, @"in\s+(/src/[\w/\\.:\-]+\.cs):line\s+(\d+)");
-    //     return match.Success ? $"{match.Groups[1].Value}:line {match.Groups[2].Value}" : null;
-    // }
 
     private string BuildKubectlArgs(string ns, string selector)
     {
@@ -176,15 +229,4 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
 
         return args;
     }
-    
-    // public static string CreateBugTitle(string log)
-    // {
-    //     var exceptionMatch = Regex.Match(log, @"System\.(\w+Exception)");
-    //     var methodMatch = Regex.Match(log, @"at\s+([\w\.]+)\(");
-    //
-    //     var exception = exceptionMatch.Success ? exceptionMatch.Groups[1].Value : "Exception";
-    //     var method = methodMatch.Success ? methodMatch.Groups[1].Value : "UnknownMethod";
-    //
-    //     return $"{exception} in {method}";
-    // }
 }

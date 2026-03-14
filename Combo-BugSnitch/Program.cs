@@ -1,7 +1,9 @@
+using Combo_BugSnitch.BuisnessLogic.Model;
 using Combo_BugSnitch.BuisnessLogic.Repo;
 using Combo_BugSnitch.BuisnessLogic.Service;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
+using Global = Combo_BugSnitch.BuisnessLogic.Global;
 
 var configuration = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
@@ -26,7 +28,20 @@ Console.CancelKeyPress += (_, e) =>
 
 var slackService = new SlackService(config);
 KubernetesLogWatcherService k8sLogWatcher = new(errorEventRepo, slackService, config);
-await k8sLogWatcher.ExecuteAsync(cts.Token);
+
+var comboApiProfile = new WatcherProfile(
+    config.KubernetesWatcher.PodLabelSelectorComboApi,
+    Global.System.ComboServer,
+    LogFormat.DotNet);
+
+var comboClientProfile = new WatcherProfile(
+    config.KubernetesWatcher.PodLabelSelectorCombo,
+    Global.System.ComboClient,
+    LogFormat.JavaScript);
+
+await Task.WhenAll(
+    k8sLogWatcher.ExecuteAsync(cts.Token, comboApiProfile),
+    k8sLogWatcher.ExecuteAsync(cts.Token, comboClientProfile));
 
 
 //Spara logg                            DONE

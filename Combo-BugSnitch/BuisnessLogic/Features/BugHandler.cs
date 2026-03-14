@@ -28,6 +28,18 @@ public class BugHandler
         return $"{exception} in {method}";
     }
 
+    public static string? ExtractTypeErrorMessage(string log)
+    {
+        var match = Regex.Match(log, @"TypeError:\s*(.+)");
+        return match.Success ? match.Groups[1].Value.Trim() : null;
+    }
+
+    public static string CreateJsErrorTitle(string log)
+    {
+        var match = Regex.Match(log, @"(TypeError:.+?)(?:\r?\n|$)");
+        return match.Success ? match.Groups[1].Value.Trim() : "TypeError";
+    }
+
     public static string CreateBugDescription(ErrorEvent errorEvent, slackReponseType responseType, BugAnalysisResult result)
     {
         if (responseType == slackReponseType.IdNotFound)

@@ -37,7 +37,8 @@ public class KubernetesWatcher
 {
     public bool Enabled { get; set; }
     public string Namespace { get; set; }
-    public string PodLabelSelector { get; set; }
+    public string PodLabelSelectorComboApi { get; set; }
+    public string PodLabelSelectorCombo { get; set; }
     public int CooldownMinutes { get; set; }
     public int MaxLogRequests { get; set; }
     public bool AutoApplyFixes { get; set; }
