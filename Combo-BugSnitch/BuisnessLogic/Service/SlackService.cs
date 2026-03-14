@@ -17,7 +17,6 @@ public class SlackService : ISlackService
     {
         var payload = new
         {
-            
             channel = _config.Slack.Channel,
             blocks = new object[]
             {
@@ -83,8 +82,7 @@ public class SlackService : ISlackService
 
     public async Task UpdateStatusAsync(string channelId, string messageTs, string statusText)
     {
-        var token = "***REMOVED***";
-
+        var token = _config.Slack.BotToken;
         var payload = new
         {
             channel = channelId,
