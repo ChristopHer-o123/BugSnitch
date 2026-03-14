@@ -28,16 +28,35 @@ public class BugHandler
         return $"{exception} in {method}";
     }
 
+    public static string? ExtractErrorType(string log, LogFormat format)
+    {
+        if (format == LogFormat.JavaScript)
+        {
+            var match = Regex.Match(log, @"(UnhandledPromiseRejection|Uncaught\s+\w+Error|\w+Error)(?=:)");
+            return match.Success ? match.Value.Trim() : null;
+        }
+        else
+        {
+            // .NET: försök extrahera exceptiontypen, annars använd log-prefixet
+            var exMatch = Regex.Match(log, @"(?:System\.)?([\w]+Exception)");
+            if (exMatch.Success) return exMatch.Groups[1].Value;
+
+            if (log.StartsWith("crit:")) return "Critical";
+            if (log.StartsWith("fail:")) return "Error";
+            return null;
+        }
+    }
+
     public static string? ExtractTypeErrorMessage(string log)
     {
-        var match = Regex.Match(log, @"TypeError:\s*(.+)");
+        var match = Regex.Match(log, @"(?:TypeError|ReferenceError|RangeError|SyntaxError|UnhandledPromiseRejection|Uncaught\s+\w+Error):\s*(.+)");
         return match.Success ? match.Groups[1].Value.Trim() : null;
     }
 
     public static string CreateJsErrorTitle(string log)
     {
-        var match = Regex.Match(log, @"(TypeError:.+?)(?:\r?\n|$)");
-        return match.Success ? match.Groups[1].Value.Trim() : "TypeError";
+        var match = Regex.Match(log, @"((?:Uncaught\s+)?(?:TypeError|ReferenceError|RangeError|SyntaxError|UnhandledPromiseRejection|Error):.+?)(?:\r?\n|$)");
+        return match.Success ? match.Groups[1].Value.Trim() : "JavaScript Error";
     }
 
     public static string CreateBugDescription(ErrorEvent errorEvent, slackReponseType responseType, BugAnalysisResult result)

@@ -49,7 +49,7 @@ public class KubernetesLogWatcherService(
         };
 
         using var process = Process.Start(psi)
-            ?? throw new InvalidOperationException("Failed to start kubectl process.");
+                            ?? throw new InvalidOperationException("Failed to start kubectl process.");
 
         console.WriteSystem($"[{profile.DisplayName}] kubectl started (PID {process.Id})");
 
@@ -79,7 +79,7 @@ public class KubernetesLogWatcherService(
                                     logLine.StartsWith("warn:") || logLine.StartsWith("dbug:") ||
                                     logLine.StartsWith("crit:");
 
-                if (logLine.StartsWith("fail:"))
+                if (logLine.StartsWith("fail:") || logLine.StartsWith("crit:"))
                 {
                     if (currentBlock != null)
                         await HandleExceptionBlockAsync(currentBlock.ToString(), profile);
@@ -94,6 +94,7 @@ public class KubernetesLogWatcherService(
                         await HandleExceptionBlockAsync(currentBlock.ToString(), profile);
                         currentBlock = null;
                     }
+
                     inFailBlock = false;
                 }
 
@@ -116,7 +117,7 @@ public class KubernetesLogWatcherService(
 
                 if (!inErrorBlock)
                 {
-                    if (logLine.Contains("TypeError"))
+                    if (IsJsError(logLine))
                     {
                         currentBlock = new StringBuilder();
                         inErrorBlock = true;
@@ -132,7 +133,7 @@ public class KubernetesLogWatcherService(
                         currentBlock = null;
                         inErrorBlock = false;
 
-                        if (logLine.Contains("TypeError"))
+                        if (IsJsError(logLine))
                         {
                             currentBlock = new StringBuilder();
                             inErrorBlock = true;
@@ -167,47 +168,63 @@ public class KubernetesLogWatcherService(
                 JiraIssueKey = null,
                 PullRequestId = null,
                 Status = ErrorEventStatus.Open,
-                SystemId = profile.SystemId
+                SystemId = profile.SystemId,
+                ErrorType = BugHandler.ExtractErrorType(errorLog, profile.LogFormat)
             };
-
-            string bugTitle;
-            string? exceptionMessage;
-            string? topFrame;
-
-            if (profile.LogFormat == LogFormat.JavaScript)
-            {
-                bugTitle = BugHandler.CreateJsErrorTitle(errorLog);
-                exceptionMessage = BugHandler.ExtractTypeErrorMessage(errorLog);
-                topFrame = null;
-            }
-            else
-            {
-                bugTitle = BugHandler.CreateBugTitle(errorLog);
-                exceptionMessage = BugHandler.ExtractExceptionMessage(errorLog);
-                topFrame = BugHandler.ExtractTopSourceFrame(errorLog);
-            }
-
-            var timestamp = ev.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
-
-            var message = $"""
-                           🔴 *Exception Detected in pod logs* 🔴
-                           *────────────────────────────────*
-                           *System:* {ev.SystemId}    *Time:* {timestamp}
-                           *────────────────────────────────*
-                           *Title:* {bugTitle}
-                           {(exceptionMessage != null ? $"*Message:* _{exceptionMessage}_" : "")}
-                           {(topFrame != null ? $"*Location:* `{topFrame}`" : "")}
-
-                           *────────────────────────────────*
-
-                           """;
-
             await errorEventRepo.AddAsync(ev);
-            // await slackService.SendMessageAsync(message, ev.Id);
 
+            if (config.Slack.Enabled)
+            {
+                var message = CreateSlackMessage(errorLog, profile, ev);
+                await slackService.SendMessageAsync(message, ev.Id);
+            }
             console.WriteSystem($"[{profile.DisplayName}] Exception detected — saved to DB (ID {ev.Id})");
         }
     }
+
+    private static string CreateSlackMessage(string errorLog, WatcherProfile profile, ErrorEvent ev)
+    {
+        string bugTitle;
+        string? exceptionMessage;
+        string? topFrame;
+
+        if (profile.LogFormat == LogFormat.JavaScript)
+        {
+            bugTitle = BugHandler.CreateJsErrorTitle(errorLog);
+            exceptionMessage = BugHandler.ExtractTypeErrorMessage(errorLog);
+            topFrame = null;
+        }
+        else
+        {
+            bugTitle = BugHandler.CreateBugTitle(errorLog);
+            exceptionMessage = BugHandler.ExtractExceptionMessage(errorLog);
+            topFrame = BugHandler.ExtractTopSourceFrame(errorLog);
+        }
+
+        var timestamp = ev.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
+
+        var message = $"""
+                       🔴 *Exception Detected in pod logs* 🔴
+                       *────────────────────────────────*
+                       *System:* {ev.SystemId}    *Time:* {timestamp}
+                       *────────────────────────────────*
+                       *Title:* {bugTitle}
+                       {(exceptionMessage != null ? $"*Message:* _{exceptionMessage}_" : "")}
+                       {(topFrame != null ? $"*Location:* `{topFrame}`" : "")}
+
+                       *────────────────────────────────*
+
+                       """;
+        return message;
+    }
+
+    private static bool IsJsError(string line) =>
+        line.Contains("TypeError") ||
+        line.Contains("ReferenceError") ||
+        line.Contains("RangeError") ||
+        line.Contains("SyntaxError") ||
+        line.Contains("UnhandledPromiseRejection") ||
+        line.Contains("Uncaught ");
 
     private string BuildKubectlArgs(string ns, string selector)
     {

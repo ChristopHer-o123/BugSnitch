@@ -25,26 +25,28 @@ public class ErrorEventRepo : IErrorEventRepo
     }
       public async Task EnsureTableAsync()                                                                                                                           
       {                                                                                                                                                              
-          const string sql = """                                                                                                                                     
-              CREATE TABLE IF NOT EXISTS error_events (                                                                                                              
-                  id              SERIAL PRIMARY KEY,                                                                                                                
-                  error_hash      TEXT,                                                                                                                              
-                  created_at      TIMESTAMP NOT NULL,                                                                                                                
-                  log_snippet     TEXT NOT NULL,                                                                                                                     
-                  jira_issue_key  TEXT,                                                                                                                              
-                  pull_request_id INT,                                                                                                                               
+          const string sql = """
+              CREATE TABLE IF NOT EXISTS error_events (
+                  id              SERIAL PRIMARY KEY,
+                  error_hash      TEXT,
+                  created_at      TIMESTAMP NOT NULL,
+                  log_snippet     TEXT NOT NULL,
+                  jira_issue_key  TEXT,
+                  pull_request_id INT,
                   status          INT NOT NULL,
-                  SystemId        INT                                                                                                                    
-              )                                                                                                                                                      
-              """;                                                                                                                                                   
+                  SystemId        INT,
+                  error_type      TEXT
+              );
+              ALTER TABLE error_events ADD COLUMN IF NOT EXISTS error_type TEXT;
+              """;
           await _connection.ExecuteAsync(sql);                                                                                                                       
       } 
 
     public async Task AddAsync(ErrorEvent errorEvent)
     {
         const string sql = """
-            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, SystemId)
-            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId)
+            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, SystemId, error_type)
+            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId, @ErrorType)
             RETURNING id
             """;
 
@@ -76,7 +78,8 @@ public class ErrorEventRepo : IErrorEventRepo
                    jira_issue_key  AS JiraIssueKey,
                    pull_request_id AS PullRequestId,
                    status      AS Status,
-                   SystemId     AS SystemId
+                   SystemId     AS SystemId,
+                   error_type   AS ErrorType
             FROM error_events
             WHERE id = @Id
             """;

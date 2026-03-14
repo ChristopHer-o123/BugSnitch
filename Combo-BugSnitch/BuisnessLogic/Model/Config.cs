@@ -71,7 +71,7 @@ public class AzureDevOps
 
 public class Slack
 {
-    public string Enabled { get; set; }
+    public bool Enabled { get; set; }
     public string Channel { get; set; }
     public string WebhookUrl { get; set; }
     public string UpdateUrl { get; set; }
