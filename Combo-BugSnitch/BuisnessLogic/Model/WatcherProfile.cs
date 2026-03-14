@@ -4,4 +4,4 @@ namespace Combo_BugSnitch.BuisnessLogic.Model;
 
 public enum LogFormat { DotNet, JavaScript }
 
-public record WatcherProfile(string Selector, Global.System SystemId, LogFormat LogFormat);
+public record WatcherProfile(string Selector, Global.System SystemId, LogFormat LogFormat, string DisplayName);

@@ -26,20 +26,24 @@ Console.CancelKeyPress += (_, e) =>
     cts.Cancel();
 };
 
-var slackService = new SlackService(config);
-KubernetesLogWatcherService k8sLogWatcher = new(errorEventRepo, slackService, config);
-
 var comboApiProfile = new WatcherProfile(
     config.KubernetesWatcher.PodLabelSelectorComboApi,
     Global.System.ComboServer,
-    LogFormat.DotNet);
+    LogFormat.DotNet,
+    "Combo API");
 
 var comboClientProfile = new WatcherProfile(
     config.KubernetesWatcher.PodLabelSelectorCombo,
     Global.System.ComboClient,
-    LogFormat.JavaScript);
+    LogFormat.JavaScript,
+    "BR-Combo");
+
+var console = new MultiColumnConsole([comboApiProfile.DisplayName, comboClientProfile.DisplayName]);
+var slackService = new SlackService(config);
+var k8sLogWatcher = new KubernetesLogWatcherService(errorEventRepo, slackService, config, console);
 
 await Task.WhenAll(
+    console.RunAsync(cts.Token),
     k8sLogWatcher.ExecuteAsync(cts.Token, comboApiProfile),
     k8sLogWatcher.ExecuteAsync(cts.Token, comboClientProfile));
 
@@ -47,7 +51,7 @@ await Task.WhenAll(
 //Spara logg                            DONE
 // - Skapa databas                      DONE
 //Slack alert                           DONE
-//Appsettings! 
+//Appsettings!
 
 //----API:et----//
 //Endpoint to recieve ticket-id         DONE
@@ -56,7 +60,7 @@ await Task.WhenAll(
 //Create branch                         DONE
 //AI-analyze                            DONE (With mock)
 //Commit & push                         DONE (Commit)
-//Auto-create jira pull-request-stage 
+//Auto-create jira pull-request-stage
 //--Slack message--
 
 //JIRA integration.
@@ -64,4 +68,4 @@ await Task.WhenAll(
 
 //Read Combo client
     //Handle extracted data
-    //handle basePath 
+    //handle basePath

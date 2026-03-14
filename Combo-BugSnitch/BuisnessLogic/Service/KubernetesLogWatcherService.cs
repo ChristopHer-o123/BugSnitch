@@ -8,9 +8,12 @@ using Combo_BugSnitch.BuisnessLogic.Repo;
 
 namespace Combo_BugSnitch.BuisnessLogic.Service;
 
-public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackService slackService, Config config)
+public class KubernetesLogWatcherService(
+    IErrorEventRepo errorEventRepo,
+    SlackService slackService,
+    Config config,
+    MultiColumnConsole console)
 {
-    private readonly Config _config = config;
     private static readonly Regex KubectlPrefixPattern = new(@"^\[.+?\] ", RegexOptions.Compiled);
 
     public async Task ExecuteAsync(CancellationToken stoppingToken, WatcherProfile profile)
@@ -28,7 +31,7 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"kubectl stream ended unexpectedly — restarting in 15s: {ex.Message}");
+                console.WriteSystem($"[{profile.DisplayName}] Stream ended — restarting in 15s: {ex.Message}");
                 await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
             }
         }
@@ -48,13 +51,13 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
         using var process = Process.Start(psi)
             ?? throw new InvalidOperationException("Failed to start kubectl process.");
 
-        Console.WriteLine($"kubectl started (PID {process.Id}) — args: {args}");
+        console.WriteSystem($"[{profile.DisplayName}] kubectl started (PID {process.Id})");
 
         await using var _ = ct.Register(() =>
         {
             if (!process.HasExited)
             {
-                Console.WriteLine($"Killing kubectl process {process.Id}");
+                console.WriteSystem($"[{profile.DisplayName}] Killing kubectl process {process.Id}");
                 process.Kill();
             }
         });
@@ -90,15 +93,11 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
                     {
                         await HandleExceptionBlockAsync(currentBlock.ToString(), profile);
                         currentBlock = null;
-                        Console.ResetColor();
                     }
                     inFailBlock = false;
                 }
 
-                if (inFailBlock)
-                    Console.ForegroundColor = ConsoleColor.Red;
-
-                Console.WriteLine($"{DateTime.Now} {logLine}");
+                console.Write(profile.DisplayName, $"{DateTime.Now:HH:mm:ss} {logLine}", isError: inFailBlock);
 
                 if (currentBlock != null)
                     currentBlock.AppendLine(logLine);
@@ -121,40 +120,32 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
                     {
                         currentBlock = new StringBuilder();
                         inErrorBlock = true;
-                        Console.ForegroundColor = ConsoleColor.Red;
                     }
                 }
                 else
                 {
-                    // Stack frames start with whitespace; a blank or non-indented line ends the block
-                    var isContinuation = logLine.Length > 0 &&
-                                        (logLine[0] == ' ' || logLine[0] == '\t');
+                    var isContinuation = logLine.Length > 0 && (logLine[0] == ' ' || logLine[0] == '\t');
 
                     if (!isContinuation)
                     {
                         await HandleExceptionBlockAsync(currentBlock!.ToString(), profile);
                         currentBlock = null;
                         inErrorBlock = false;
-                        Console.ResetColor();
 
-                        // Current line might itself be a new TypeError
                         if (logLine.Contains("TypeError"))
                         {
                             currentBlock = new StringBuilder();
                             inErrorBlock = true;
-                            Console.ForegroundColor = ConsoleColor.Red;
                         }
                     }
                 }
 
-                Console.WriteLine($"{DateTime.Now} {logLine}");
+                console.Write(profile.DisplayName, $"{DateTime.Now:HH:mm:ss} {logLine}", isError: inErrorBlock);
 
                 if (inErrorBlock && currentBlock != null)
                     currentBlock.AppendLine(logLine);
             }
         }
-
-        Console.ResetColor();
 
         if (currentBlock != null)
             await HandleExceptionBlockAsync(currentBlock.ToString(), profile);
@@ -213,16 +204,13 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
             await errorEventRepo.AddAsync(ev);
             // await slackService.SendMessageAsync(message, ev.Id);
 
-            Console.WriteLine();
-            Console.WriteLine("----- Exception detected in pod logs — sent message to slack -----");
-            Console.WriteLine();
+            console.WriteSystem($"[{profile.DisplayName}] Exception detected — saved to DB (ID {ev.Id})");
         }
     }
 
     private string BuildKubectlArgs(string ns, string selector)
     {
-        var maxRequests = 10;
-        var args = $"logs -f -n {ns} --all-containers --prefix --max-log-requests={maxRequests}";
+        var args = $"logs -f -n {ns} --all-containers --prefix --max-log-requests=10";
 
         if (!string.IsNullOrWhiteSpace(selector))
             args += $" -l {selector}";

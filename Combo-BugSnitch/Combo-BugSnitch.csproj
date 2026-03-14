@@ -20,6 +20,7 @@
       <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.4" />
       <PackageReference Include="Newtonsoft.Json" Version="13.0.5-beta1" />
       <PackageReference Include="Npgsql" Version="10.0.1" />
+      <PackageReference Include="Spectre.Console" Version="0.54.0" />
     </ItemGroup>
 
 </Project>
