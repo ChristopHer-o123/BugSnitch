@@ -85,6 +85,7 @@ public class MultiColumnConsole
     private static IRenderable RenderPanel(ColumnBuffer buffer, string title, int maxLines)
     {
         var lines = buffer.GetLines(maxLines);
+        Array.Reverse(lines); // newest first — prevents clipping at bottom
         var content = lines.Length == 0
             ? new Markup("[grey]Waiting for logs...[/]")
             : new Markup(string.Join("\n", lines.Select(l =>

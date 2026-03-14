@@ -158,6 +158,7 @@ public class KubernetesLogWatcherService(
         var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
         if (!alreadyHandled)
         {
+            Console.Beep(1000, 2000);
             ErrorEvent ev = new ErrorEvent
             {
                 ErrorHash = null,
