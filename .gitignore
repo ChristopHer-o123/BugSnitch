@@ -34,6 +34,7 @@ desktop.ini
 logs/
 
 # Secrets / environment
+appsettings.json
 appsettings.Development.json
 appsettings.Local.json
 *.pfx
