@@ -40,7 +40,7 @@ public class ClaudeCodeFixService : IClaudeCodeFixService
             return BuildMockAnalysis();
         }
 
-        var model = config.Anthropic.Model;//_config["Anthropic:Model"] ?? "claude-sonnet-4-6";
+        var model = config.Anthropic.Model;
 
         var filesSection = fileContents.Count > 0
             ? string.Join("\n\n", fileContents.Select(kv =>
@@ -61,6 +61,7 @@ public class ClaudeCodeFixService : IClaudeCodeFixService
             ## Required JSON Response Format
             {
               "summary": "Brief description of the root cause",
+              "criticalLevel": "How critical is this bug? low, medium, high, or critical.",
               "fixes": [
                 {
                   "filePath": "path/to/File.cs",

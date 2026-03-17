@@ -8,9 +8,12 @@ using Combo_BugSnitch.BuisnessLogic.Repo;
 
 namespace Combo_BugSnitch.BuisnessLogic.Service;
 
-public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackService slackService, Config config)
+public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackService slackService, Config config, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, IGitService gitService)
 {
     private readonly Config _config = config;
+    private readonly IClaudeCodeFixService _claudeCodeFixService = claudeCodeFixService;
+    private readonly GitHandler gitHandler = gitHandler;
+    private readonly IGitService gitService = gitService;
     private static readonly Regex KubectlPrefixPattern = new(@"^\[.+?\] ", RegexOptions.Compiled);
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -115,34 +118,80 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
         var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
         if (!alreadyHandled)
         {
-            // Console.Beep(1000, 2000); // frekvens 1000 Hz, 500 ms //TODO REMOVE
+            // Console.Beep(1000, 1000); //TODO REMOVE
+            
+            var result = new BugAnalysisResult();
+            var extractedLog = StackTraceParser.ExtractFiles(errorLog);
+            var repoPath = LocalBase.GetRepoPath(Global.System.ComboServer);
+            var fileContents = await ReaderWriter.FileContents(extractedLog, repoPath, result);
+            ClaudeAnalysis analysis = null;
+            try
+            {
+                analysis = await _claudeCodeFixService.AnalyzeAsync(errorLog, fileContents);
+                result.Summary = analysis.Summary;
+                result.Fixes = analysis.Fixes;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Claude analysis failed: {ex.Message}");
+                result.Errors.Add($"Claude analysis failed: {ex.Message}");
+            }
+            
+            if (!string.IsNullOrEmpty(repoPath))
+            {
+                gitHandler.CreateNewGitBranch(repoPath, result);
+
+                if (result.GitBranch != null && result.Fixes.Count > 0)
+                {
+                    await ReaderWriter.ApplyPatches(result, repoPath);
+
+                    if (result.Errors.Count > 0)
+                        result.Errors.ForEach(e => Console.WriteLine($"[patch] {e}"));
+
+                    Console.WriteLine($"[patch] Applied {result.AppliedFiles.Count}/{result.Fixes.Count} fixes: {string.Join(", ", result.AppliedFiles)}");
+
+                    var commitMessage = string.IsNullOrWhiteSpace(result.Summary)
+                        ? $"bugfix: auto-fix {DateTime.UtcNow:yyyyMMdd-HHmmss}"
+                        : result.Summary;
+                    gitService.Commit(repoPath, commitMessage);
+                }
+                else
+                {
+                    Console.WriteLine($"[patch] Skipped — GitBranch={result.GitBranch}, Fixes={result.Fixes.Count}");
+                }
+
+                gitService.Checkout(repoPath);
+            }
+            
             ErrorEvent ev = new ErrorEvent
             {
                 ErrorHash = null,
                 CreatedAt = DateTime.Now,
                 LogSnippet = errorLog,
                 JiraIssueKey = null,
-                PullRequestId = null,
+                PullRequestId = result.GitBranch,
                 Status = ErrorEventStatus.Open,
-                SystemId = Global.System.ComboServer
+                SystemId = Global.System.ComboServer,
+                CriticalLevel = analysis.Level,
+                Summary = result.Summary,
+                Fixes = result.Fixes.Count
             };
         
-            var bugTitle = BugHandler.CreateBugTitle(errorLog);
-            var exceptionMessage = BugHandler.ExtractExceptionMessage(errorLog);
-            var topFrame = BugHandler.ExtractTopSourceFrame(errorLog);
+            // var bugTitle = BugHandler.CreateBugTitle(errorLog);
+            // var exceptionMessage = BugHandler.ExtractExceptionMessage(errorLog);
+            // var topFrame = BugHandler.ExtractTopSourceFrame(errorLog);
             var timestamp = ev.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
-
             var message = $"""
+                           
                            🔴 *Exception Detected in pod logs* 🔴
                            *────────────────────────────────*
                            *System:* {ev.SystemId}    *Time:* {timestamp}
+                           *Level:* {analysis.Level ?? "Unknown"}
                            *────────────────────────────────*
-                           *Title:* {bugTitle}
-                           {(exceptionMessage != null ? $"*Message:* _{exceptionMessage}_" : "")}
-                           {(topFrame != null ? $"*Location:* `{topFrame}`" : "")}
-                          
+                           *Message:* {result.Summary}
+                           *PullRequestId:* {result.GitBranch}
                            *────────────────────────────────*
-                           
+
                            """;
 
             await errorEventRepo.AddAsync(ev);
@@ -153,19 +202,7 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
             Console.WriteLine();
         }
     }
-
-    // private static string? ExtractExceptionMessage(string log)
-    // {
-    //     var match = Regex.Match(log, @"(?:System\.)?\w+Exception:\s*(.+)");
-    //     return match.Success ? match.Groups[1].Value.Trim() : null;
-    // }
-    //
-    // private static string? ExtractTopSourceFrame(string log)
-    // {
-    //     var match = Regex.Match(log, @"in\s+(/src/[\w/\\.:\-]+\.cs):line\s+(\d+)");
-    //     return match.Success ? $"{match.Groups[1].Value}:line {match.Groups[2].Value}" : null;
-    // }
-
+    
     private string BuildKubectlArgs(string ns, string selector)
     {
         var maxRequests = 10;
@@ -176,15 +213,4 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
 
         return args;
     }
-    
-    // public static string CreateBugTitle(string log)
-    // {
-    //     var exceptionMatch = Regex.Match(log, @"System\.(\w+Exception)");
-    //     var methodMatch = Regex.Match(log, @"at\s+([\w\.]+)\(");
-    //
-    //     var exception = exceptionMatch.Success ? exceptionMatch.Groups[1].Value : "Exception";
-    //     var method = methodMatch.Success ? methodMatch.Groups[1].Value : "UnknownMethod";
-    //
-    //     return $"{exception} in {method}";
-    // }
 }

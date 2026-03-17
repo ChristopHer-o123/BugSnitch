@@ -4,9 +4,9 @@ namespace Combo_BugSnitch.BuisnessLogic.Features;
 
 public class LocalBase
 {
-    public static string? GetRepoPath(ErrorEvent errorEvent)
+    public static string? GetRepoPath(Global.System system)
     {
-        switch (errorEvent.SystemId)
+        switch (system)
         {
             case Global.System.ComboServer:
                 return @"C:\code\Combo\Combo.Api";

@@ -23,28 +23,43 @@ public class ErrorEventRepo : IErrorEventRepo
     {
         _connection = connection;
     }
-      public async Task EnsureTableAsync()                                                                                                                           
-      {                                                                                                                                                              
-          const string sql = """                                                                                                                                     
-              CREATE TABLE IF NOT EXISTS error_events (                                                                                                              
-                  id              SERIAL PRIMARY KEY,                                                                                                                
-                  error_hash      TEXT,                                                                                                                              
-                  created_at      TIMESTAMP NOT NULL,                                                                                                                
-                  log_snippet     TEXT NOT NULL,                                                                                                                     
-                  jira_issue_key  TEXT,                                                                                                                              
-                  pull_request_id INT,                                                                                                                               
+      public async Task EnsureTableAsync()
+      {
+          await _connection.ExecuteAsync("""
+              CREATE TABLE IF NOT EXISTS error_events (
+                  id              SERIAL PRIMARY KEY,
+                  error_hash      TEXT,
+                  created_at      TIMESTAMP NOT NULL,
+                  log_snippet     TEXT NOT NULL,
+                  jira_issue_key  TEXT,
+                  pull_request_id TEXT,
                   status          INT NOT NULL,
-                  SystemId        INT                                                                                                                    
-              )                                                                                                                                                      
-              """;                                                                                                                                                   
-          await _connection.ExecuteAsync(sql);                                                                                                                       
-      } 
+                  systemid        INT,
+                  criticallevel   TEXT,
+                  summary         TEXT,
+                  fixes           INT
+              )
+              """);
+
+          await _connection.ExecuteAsync("""
+              ALTER TABLE error_events
+                  ADD COLUMN IF NOT EXISTS systemid      INT,
+                  ADD COLUMN IF NOT EXISTS criticallevel TEXT,
+                  ADD COLUMN IF NOT EXISTS summary       TEXT,
+                  ADD COLUMN IF NOT EXISTS fixes         INT
+              """);
+
+          await _connection.ExecuteAsync("""
+              ALTER TABLE error_events
+                  ALTER COLUMN pull_request_id TYPE TEXT USING pull_request_id::TEXT
+              """);
+      }
 
     public async Task AddAsync(ErrorEvent errorEvent)
     {
         const string sql = """
-            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, SystemId)
-            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId)
+            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, systemid, criticallevel, summary, fixes)
+            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId, @CriticalLevel, @Summary, @Fixes)
             RETURNING id
             """;
 
@@ -76,7 +91,10 @@ public class ErrorEventRepo : IErrorEventRepo
                    jira_issue_key  AS JiraIssueKey,
                    pull_request_id AS PullRequestId,
                    status      AS Status,
-                   SystemId     AS SystemId
+                   systemid      AS SystemId,
+                   criticallevel AS CriticalLevel,
+                   summary       AS Summary,
+                   fixes         AS Fixes
             FROM error_events
             WHERE id = @Id
             """;

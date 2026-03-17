@@ -47,7 +47,7 @@ public class BugHandler
                 customizedResponse.Color = "🔴";
                 break;
             case slackReponseType.Handled:
-                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n Summary: {result.Summary}\n - Jira Issue Key:  \n{result.GitBranch}\n - PullRequest: \n{result.PullRequestUrl}";
+                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n - Jira Issue Key:  \n{errorEvent.JiraIssueKey ?? ""}\n - PullRequest: \n{result.PullRequestUrl}";
                 customizedResponse.Color = "🟢";
                 break;
             case slackReponseType.Ignored:
@@ -55,17 +55,14 @@ public class BugHandler
                 customizedResponse.Color = "🟡";
                 break;
         }
-
-        
-        
-        var message = $""" 
+        var message = $"""
                        {customizedResponse.Color} *Exception Detected in pod logs* {customizedResponse.Color}
                        *────────────────────────────────*
                        *System:* {errorEvent.SystemId}    *Time:* {timestamp}
+                       *Level:* {errorEvent.CriticalLevel}
                        *────────────────────────────────*
-                       *Title:* {bugTitle}
-                       {(exceptionMessage != null ? $"*Message:* _{exceptionMessage}_" : "")}
-                       {(topFrame != null ? $"*Location:* `{topFrame}`" : "")}
+                       *Message:* {errorEvent.Summary}
+                       *PullRequestId:* {errorEvent.PullRequestId}
                        {customizedResponse.Message}
                        
                        *────────────────────────────────*

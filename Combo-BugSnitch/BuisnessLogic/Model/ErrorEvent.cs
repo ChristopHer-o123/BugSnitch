@@ -9,8 +9,11 @@ public class ErrorEvent
     public DateTime CreatedAt { get; set; }
     public string LogSnippet { get; set; }
     public string? JiraIssueKey { get; set; }
-    public int? PullRequestId { get; set; }
+    public string? PullRequestId { get; set; }
     public ErrorEventStatus Status { get; set; }
     public Global.System SystemId { get; set; }
+    public string CriticalLevel { get; set; }
+    public string Summary { get; set; }
+    public int Fixes { get; set; }
 }
 

@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Combo_BugSnitch.BuisnessLogic.Features;
@@ -40,7 +41,9 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
-app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, ISlackService slackService, ILogger<Program> logger) =>
+StartNgrok();
+
+app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, ISlackService slackService, ILogger<Program> logger, IGitService gitService) =>
 {
     var result = new BugAnalysisResult();
     var data = JsonSerializer.Deserialize<SlackActionPayload>(payload);
@@ -67,28 +70,32 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     }
 
     //Handle code (If cation value = Handle error)
-    var extractedLog = StackTraceParser.ExtractFiles(errorEvent.LogSnippet);
-    var repoPath = LocalBase.GetRepoPath(errorEvent);
-    var fileContents = await ReaderWriter.FileContents(extractedLog, repoPath, result);
-    ClaudeAnalysis analysis;
-    try
-    {
-        analysis = await claudeCodeFixService.AnalyzeAsync(errorEvent.LogSnippet, fileContents);
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine($"Claude analysis failed: {ex.Message}");
-        result.Errors.Add($"Claude analysis failed: {ex.Message}");
-        return Results.BadRequest(result);
-    }
-    result.Summary = analysis.Summary;
-    result.Fixes = analysis.Fixes;
+    // var extractedLog = StackTraceParser.ExtractFiles(errorEvent.LogSnippet);
+    // var repoPath = LocalBase.GetRepoPath(errorEvent);
+    // var fileContents = await ReaderWriter.FileContents(extractedLog, repoPath, result);
+    // ClaudeAnalysis analysis;
+    // try
+    // {
+    //     analysis = await claudeCodeFixService.AnalyzeAsync(errorEvent.LogSnippet, fileContents);
+    // }
+    // catch (Exception ex)
+    // {
+    //     Console.WriteLine($"Claude analysis failed: {ex.Message}");
+    //     result.Errors.Add($"Claude analysis failed: {ex.Message}");
+    //     return Results.BadRequest(result);
+    // }
+    // result.Summary = analysis.Summary;
+    // result.Fixes = analysis.Fixes;
     
     try
     {
-        gitHandler.CreateNewGitBranch(repoPath, result);
-        await ReaderWriter.ApplyPatches(result, repoPath);
-        await gitHandler.Commit(repoPath, result);
+        // gitHandler.CreateNewGitBranch(repoPath, result);
+        // await ReaderWriter.ApplyPatches(result, repoPath);
+        // await gitHandler.Commit(repoPath, result);
+        var repoPath = LocalBase.GetRepoPath(Combo_BugSnitch.BuisnessLogic.Global.System.ComboServer);
+
+        gitService.Checkout(repoPath, errorEvent.PullRequestId);
+        gitService.Push(repoPath, result.Summary, errorEvent.PullRequestId, result);
 
         errorEvent.Status = ErrorEventStatus.Closed;
         await errorEventRepo.UpdateAsync(errorEvent);
@@ -105,6 +112,44 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
         return Results.Problem("Something went wrong");
     }
 }).DisableAntiforgery();
+
+static void StartNgrok()
+{
+    try
+    {
+        Console.WriteLine("Ngrok starting on port 5014...");
+
+        var process = new Process();
+        process.StartInfo.FileName = @"C:\code\ngrok.exe";   // <-- fil
+        process.StartInfo.WorkingDirectory = @"C:\code";     // <-- mapp
+        process.StartInfo.Arguments = "http 5014";
+
+        process.StartInfo.UseShellExecute = false;
+        process.StartInfo.RedirectStandardOutput = true;
+        process.StartInfo.RedirectStandardError = true;
+        process.StartInfo.CreateNoWindow = true;
+
+        process.OutputDataReceived += (sender, e) =>
+        {
+            if (!string.IsNullOrEmpty(e.Data))
+                Console.WriteLine(e.Data);
+        };
+
+        process.ErrorDataReceived += (sender, e) =>
+        {
+            if (!string.IsNullOrEmpty(e.Data))
+                Console.WriteLine("ERROR: " + e.Data);
+        };
+
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine("Failed to start ngrok: " + ex.Message);
+    }
+}
 
 app.Run();
 

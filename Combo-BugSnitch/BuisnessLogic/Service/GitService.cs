@@ -29,19 +29,56 @@ public class GitService : IGitService
         Run(repoPath, $"checkout -b {branchName}");
         return branchName;
     }
+    
 
-    /// <summary>Stages all modified tracked files, commits, and pushes the current branch.</summary>
-    public void CommitAndPush(string repoPath, string commitMessage, string branch)
+    /// <summary>Stages all modified tracked files and commits. Returns false if there was nothing to commit.</summary>
+    public bool Commit(string repoPath, string commitMessage)
     {
         try
         {
             Run(repoPath, "add -u");
+            var staged = RunWithOutput(repoPath, "diff --cached --name-only");
+            if (string.IsNullOrWhiteSpace(staged))
+            {
+                Console.WriteLine("Nothing to commit — skipping git commit.");
+                return false;
+            }
             Run(repoPath, ["commit", "-m", commitMessage]);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e);
+            throw;
+        }
+    }
+    
+    public void Checkout(string repoPath, string branch = "main")
+    {
+        try
+        {
+            Run(repoPath, $"checkout {branch}");
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e);
+            throw;
+        }
+    }
+
+    public async void Push(string repoPath, string commitMessage, string branch, BugAnalysisResult result)
+    {
+        try
+        {
             if (_config.KubernetesWatcher.Git.Push)
             {
                 Run(repoPath, $"push -u origin {branch}");
+                result.PullRequestUrl = await CreatePullRequestAsync(
+                    branch,
+                    branch,
+                    result.Summary ?? string.Empty);
             }
-            Run(repoPath, "checkout main");
+            Run(repoPath, $"checkout main");
         }
         catch (Exception e)
         {
@@ -159,6 +196,8 @@ public class GitService : IGitService
 public interface IGitService
 {
     string CreateBranch(string repoPath, string branchPrefix);
-    void CommitAndPush(string repoPath, string commitMessage, string branch);
+    bool Commit(string repoPath, string commitMessage);
+    public void Push(string repoPath, string commitMessage, string branch, BugAnalysisResult result);
     Task<string?> CreatePullRequestAsync(string branch, string title, string description);
+    void Checkout(string repoPath, string branch = "main");
 }

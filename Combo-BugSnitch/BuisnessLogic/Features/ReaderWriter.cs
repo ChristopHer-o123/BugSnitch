@@ -19,16 +19,38 @@ public class ReaderWriter
 
             try
             {
+                Console.WriteLine($"[patch] Resolving: {fix.FilePath} → {localPath}");
+                Console.WriteLine($"[patch] File exists: {File.Exists(localPath)}, Patches count: {fix.Patches.Count}");
                 var fileText = await File.ReadAllTextAsync(localPath);
+                var normalizedFile = fileText.Replace("\r\n", "\n");
+                var patchApplied = false;
+
                 foreach (var patch in fix.Patches)
                 {
-                    if (!string.IsNullOrEmpty(patch.OldCode) && fileText.Contains(patch.OldCode))
-                        fileText = fileText.Replace(patch.OldCode, patch.NewCode);
+                    var normalizedOld = patch.OldCode?.Replace("\r\n", "\n") ?? string.Empty;
+                    Console.WriteLine($"[patch] OldCode length: {normalizedOld.Length}, empty: {string.IsNullOrEmpty(normalizedOld)}");
+                    if (string.IsNullOrEmpty(normalizedOld)) continue;
+
+                    var found = normalizedFile.Contains(normalizedOld);
+                    Console.WriteLine($"[patch] Match found: {found}");
+                    if (found)
+                    {
+                        normalizedFile = normalizedFile.Replace(normalizedOld, patch.NewCode?.Replace("\r\n", "\n") ?? string.Empty);
+                        patchApplied = true;
+                    }
                     else
-                        analysis.Errors.Add($"Patch target not found in {localPath}: {patch.OldCode}");
+                    {
+                        analysis.Errors.Add($"Patch target not found in {localPath}: {normalizedOld}");
+                    }
                 }
-                await File.WriteAllTextAsync(localPath, fileText);
-                analysis.AppliedFiles.Add(fix.FilePath);
+
+                if (patchApplied)
+                {
+                    // preserve original line endings
+                    var output = fileText.Contains("\r\n") ? normalizedFile.Replace("\n", "\r\n") : normalizedFile;
+                    await File.WriteAllTextAsync(localPath, output);
+                    analysis.AppliedFiles.Add(fix.FilePath);
+                }
             }
             catch (Exception ex)
             {

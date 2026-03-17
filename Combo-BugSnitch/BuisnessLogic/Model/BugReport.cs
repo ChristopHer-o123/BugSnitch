@@ -31,6 +31,7 @@ public class FileFix
 public class ClaudeAnalysis
 {
     public string Summary { get; set; } = string.Empty;
+    public string Level { get; set; } = "Low";
     public List<FileFix> Fixes { get; set; } = new();
 }
 
