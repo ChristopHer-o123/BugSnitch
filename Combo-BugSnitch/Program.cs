@@ -48,26 +48,3 @@ Console.CancelKeyPress += (_, e) =>
 
 var k8sLogWatcher = scope.ServiceProvider.GetRequiredService<KubernetesLogWatcherService>();
 await k8sLogWatcher.ExecuteAsync(cts.Token);
-
-
-//Spara logg                            DONE
-// - Skapa databas                      DONE
-//Slack alert                           DONE
-//Appsettings! 
-
-//----API:et----//
-//Endpoint to recieve ticket-id         DONE
-//--Handle or ignore--
-//Get the errorEvent                    DONE
-//Create branch                         DONE
-//AI-analyze                            DONE (With mock)
-//Commit & push                         DONE (Commit)
-//Auto-create jira pull-request-stage 
-//--Slack message--
-
-//JIRA integration.
-
-
-//Read Combo client
-    //Handle extracted data
-    //handle basePath 

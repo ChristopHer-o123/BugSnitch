@@ -18,7 +18,7 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var ns = "default";
-        var selector = config.KubernetesWatcher.PodLabelSelector; //"app=combo-api";
+        var selector = config.KubernetesWatcher.PodLabelSelector; 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -176,10 +176,7 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
                 Summary = result.Summary,
                 Fixes = result.Fixes.Count
             };
-        
-            // var bugTitle = BugHandler.CreateBugTitle(errorLog);
-            // var exceptionMessage = BugHandler.ExtractExceptionMessage(errorLog);
-            // var topFrame = BugHandler.ExtractTopSourceFrame(errorLog);
+            
             var timestamp = ev.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
             var message = $"""
                            

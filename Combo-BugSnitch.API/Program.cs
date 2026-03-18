@@ -1,7 +1,6 @@
 using System.Data;
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Combo_BugSnitch.BuisnessLogic.Features;
 using Combo_BugSnitch.BuisnessLogic.Global;
 using Combo_BugSnitch.BuisnessLogic.Model;
@@ -41,7 +40,7 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
-StartNgrok();
+StartNgrok(config);
 
 app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, ISlackService slackService, ILogger<Program> logger, IGitService gitService) =>
 {
@@ -50,8 +49,7 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     var action = data.Actions.First();
     var errorEventId = action.Value;
     var errorEvent = await errorEventRepo.GetByIdAsync(int.Parse(errorEventId));
-
-
+    
     if (errorEvent == null)
     {
         var idNotFoundMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.IdNotFound, result);
@@ -59,7 +57,6 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
         return Results.BadRequest($"Could not find error event with id: {errorEventId}");
     }
     
- 
     if (action.ActionId == "ignore_error_event")
     {
         errorEvent.Status = ErrorEventStatus.Ignored;
@@ -68,30 +65,9 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
         await slackService.ReplaceMessageAsync(data.ResponseUrl, ignoreMessage);
         return Results.Ok($"Ignoring error event {errorEventId}");
     }
-
-    //Handle code (If cation value = Handle error)
-    // var extractedLog = StackTraceParser.ExtractFiles(errorEvent.LogSnippet);
-    // var repoPath = LocalBase.GetRepoPath(errorEvent);
-    // var fileContents = await ReaderWriter.FileContents(extractedLog, repoPath, result);
-    // ClaudeAnalysis analysis;
-    // try
-    // {
-    //     analysis = await claudeCodeFixService.AnalyzeAsync(errorEvent.LogSnippet, fileContents);
-    // }
-    // catch (Exception ex)
-    // {
-    //     Console.WriteLine($"Claude analysis failed: {ex.Message}");
-    //     result.Errors.Add($"Claude analysis failed: {ex.Message}");
-    //     return Results.BadRequest(result);
-    // }
-    // result.Summary = analysis.Summary;
-    // result.Fixes = analysis.Fixes;
     
     try
     {
-        // gitHandler.CreateNewGitBranch(repoPath, result);
-        // await ReaderWriter.ApplyPatches(result, repoPath);
-        // await gitHandler.Commit(repoPath, result);
         var repoPath = LocalBase.GetRepoPath(Combo_BugSnitch.BuisnessLogic.Global.System.ComboServer);
 
         gitService.Checkout(repoPath, errorEvent.PullRequestId);
@@ -113,17 +89,19 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     }
 }).DisableAntiforgery();
 
-static void StartNgrok()
+static void StartNgrok(Config config)
 {
+    if (!config.Ngrok.Enabled)
+        return;
+    
     try
     {
         Console.WriteLine("Ngrok starting on port 5014...");
 
         var process = new Process();
-        process.StartInfo.FileName = @"C:\code\ngrok.exe";   // <-- fil
-        process.StartInfo.WorkingDirectory = @"C:\code";     // <-- mapp
-        process.StartInfo.Arguments = "http 5014";
-
+        process.StartInfo.FileName = config.Ngrok.FileName;
+        process.StartInfo.WorkingDirectory = config.Ngrok.WorkingDirectory;
+        process.StartInfo.Arguments = "http " + config.Ngrok.Port;
         process.StartInfo.UseShellExecute = false;
         process.StartInfo.RedirectStandardOutput = true;
         process.StartInfo.RedirectStandardError = true;
@@ -152,33 +130,3 @@ static void StartNgrok()
 }
 
 app.Run();
-
-public class SlackActionPayload
-{
-    [JsonPropertyName("actions")]
-    public List<SlackAction> Actions { get; set; }
-
-    [JsonPropertyName("container")]
-    public SlackContainer Container { get; set; }
-
-    [JsonPropertyName("response_url")]
-    public string ResponseUrl { get; set; }
-}
-
-public class SlackContainer
-{
-    [JsonPropertyName("channel_id")]
-    public string ChannelId { get; set; }
-
-    [JsonPropertyName("message_ts")]
-    public string MessageTs { get; set; }
-}
-
-public class SlackAction
-{
-    [JsonPropertyName("action_id")]
-    public string ActionId { get; set; }
-
-    [JsonPropertyName("value")]
-    public string Value { get; set; }
-}

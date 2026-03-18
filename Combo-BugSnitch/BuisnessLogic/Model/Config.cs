@@ -8,6 +8,7 @@
     public BugReport BugReport { get; set; }
     public Slack Slack { get; set; }
     public AzureDevOps AzureDevOps { get; set; }
+    public Ngrok Ngrok { get; set; }
 }
 
 public class Logging
@@ -75,5 +76,13 @@ public class Slack
     public string WebhookUrl { get; set; }
     public string UpdateUrl { get; set; }
     public string BotToken { get; set; }
+}
+
+public class Ngrok
+{
+    public bool Enabled { get; set; }
+    public int Port { get; set; }
+    public string FileName { get; set; }
+    public string WorkingDirectory { get; set; }
 }
 
