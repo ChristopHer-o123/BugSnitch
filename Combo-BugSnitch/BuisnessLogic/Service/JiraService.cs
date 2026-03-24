@@ -29,28 +29,30 @@ public class JiraService : IJiraService
     /// <summary>Creates a Bug issue and returns its key (e.g. "CB-42"), or null on failure.</summary>
     public async Task<string?> CreateIssueAsync(string summary, string description)
     {
-        var body = JsonSerializer.Serialize(new
+        var fields = new Dictionary<string, object>
         {
-            fields = new
+            ["project"]     = new { key = _config.Jira.ProjectKey },
+            ["summary"]     = summary,
+            ["description"] = new
             {
-                project     = new { key = _config.Jira.ProjectKey },
-                summary,
-                description = new
+                type    = "doc",
+                version = 1,
+                content = new[]
                 {
-                    type    = "doc",
-                    version = 1,
-                    content = new[]
+                    new
                     {
-                        new
-                        {
-                            type    = "paragraph",
-                            content = new[] { new { type = "text", text = description } }
-                        }
+                        type    = "paragraph",
+                        content = new[] { new { type = "text", text = description } }
                     }
-                },
-                issuetype = new { name = "Bug" }
-            }
-        }, JsonOpts);
+                }
+            },
+            ["issuetype"] = new { name = "Bug" }
+        };
+
+        if (!string.IsNullOrWhiteSpace(_config.Jira.FixVersion))
+            fields["fixVersions"] = new[] { new { name = _config.Jira.FixVersion } };
+
+        var body = JsonSerializer.Serialize(new { fields }, JsonOpts);
 
         var response = await _http.PostAsync("rest/api/3/issue",
             new StringContent(body, Encoding.UTF8, "application/json"));

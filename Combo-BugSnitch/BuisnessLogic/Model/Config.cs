@@ -22,6 +22,7 @@ public class Jira
     public int BoardId { get; set; }
     public string CheckMyPrTransition { get; set; }
     public string ReporterAccountId { get; set; }
+    public string? FixVersion { get; set; } = "Backend"; //TODO Change for multi screen
 }
 
 public class Logging
