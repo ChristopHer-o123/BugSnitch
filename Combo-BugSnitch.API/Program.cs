@@ -69,19 +69,20 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     
     try
     {
-        //Create Jira issue.
-        var jiraKey = await jiraService.CreateIssueAsync(errorEvent.PullRequestId, errorEvent.Summary);
-        if(jiraKey == null)
-            return Results.BadRequest("Failed to create Jira issue");
+        if (config.Jira.Enabled)
+        {
+            var jiraKey = await jiraService.CreateIssueAsync(errorEvent.PullRequestId, errorEvent.Summary);
+            if(jiraKey == null)
+                return Results.BadRequest("Failed to create Jira issue");
         
-        var sprintId = await jiraService.AddToCurrentSprintAsync(jiraKey);
-        if (sprintId == null)
-            return Results.BadRequest("Failed to add Jira issue to current sprint");
+            var sprintId = await jiraService.AddToCurrentSprintAsync(jiraKey);
+            if (sprintId == null)
+                return Results.BadRequest("Failed to add Jira issue to current sprint");
         
-        await jiraService.MoveToCheckMyPrAsync(jiraKey);
-        errorEvent.JiraIssueKey = jiraKey;
+            await jiraService.MoveToCheckMyPrAsync(jiraKey);
+            errorEvent.JiraIssueKey = jiraKey;
+        }
         var repoPath = LocalBase.GetRepoPath(Combo_BugSnitch.BuisnessLogic.Global.System.ComboServer);
-
         gitService.Checkout(repoPath, errorEvent.PullRequestId);
         var pullRequestUrl = await gitService.Push(repoPath, result.Summary, errorEvent.PullRequestId, result);
 

@@ -14,6 +14,7 @@
 
 public class Jira
 {
+    public bool Enabled { get; set; }
     public string BaseUrl { get; set; }
     public string Email { get; set; }
     public string ApiToken { get; set; }
