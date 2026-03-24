@@ -47,7 +47,7 @@ public class BugHandler
                 customizedResponse.Color = "🔴";
                 break;
             case slackReponseType.Handled:
-                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n - Jira Issue Key:  \n{errorEvent.JiraIssueKey ?? ""}\n - PullRequest: \n{pullRequestUrl}";
+                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n - Jira Issue Key:  \n{errorEvent.JiraIssueKey ?? ""} in Check-my-pr\n - PullRequest: \n{pullRequestUrl}";
                 customizedResponse.Color = "🟢";
                 break;
             case slackReponseType.Ignored:

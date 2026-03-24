@@ -30,14 +30,18 @@ public class FileFix
 
 public class ClaudeAnalysis
 {
-    public string Summary { get; set; } = string.Empty;
-    public string Level { get; set; } = "Low";
+    public string Header      { get; set; } = string.Empty;
+    public string Summary     { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Level       { get; set; } = "Low";
     public List<FileFix> Fixes { get; set; } = new();
 }
 
 public class BugAnalysisResult
 {
-    public string Summary { get; set; } = string.Empty;
+    public string Header      { get; set; } = string.Empty;
+    public string Summary     { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
     public List<string> AffectedFiles { get; set; } = new();
     public List<FileFix> Fixes { get; set; } = new();
     public List<string> AppliedFiles { get; set; } = new();

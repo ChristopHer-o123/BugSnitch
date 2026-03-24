@@ -60,7 +60,9 @@ public class ClaudeCodeFixService : IClaudeCodeFixService
 
             ## Required JSON Response Format
             {
-              "summary": "Brief description of the root cause",
+              "header": "Concise Jira ticket title, max 80 chars, e.g. 'NullReferenceException in CheckoutService.ProcessPayment'",
+              "summary": "One sentence describing the root cause",
+              "description": "Structured Jira ticket body with these sections:\nWhat happened: <what the exception is and where>\nRoot cause: <why it occurs>\nAffected file(s): <file:line references>\nSuggested fix: <what needs to change>",
               "criticalLevel": "How critical is this bug? low, medium, high, or critical.",
               "fixes": [
                 {
@@ -110,10 +112,15 @@ public class ClaudeCodeFixService : IClaudeCodeFixService
 
     private static ClaudeAnalysis BuildMockAnalysis() => new()
     {
+        Header = "InvalidOperationException in GetAdvertisement.Handle — missing advert row",
         Summary = "InvalidOperationException thrown by Dapper's QueryFirstAsync when no RentalAdvert " +
                   "row matches the given PropertyObjectId and a non-expired ExpirationDate. " +
                   "QueryFirstAsync throws if the result set is empty; the caller in Handle then " +
                   "dereferences the result unconditionally, crashing at line 107.",
+        Description = "What happened: Dapper's QueryFirstAsync threw InvalidOperationException because no row was found.\n" +
+                      "Root cause: QueryFirstAsync requires at least one result; the advert row is missing or expired.\n" +
+                      "Affected file(s): /src/Combo.Api/Features/PropertyObject/Advertisement/Queries/GetAdvertisement.cs:107\n" +
+                      "Suggested fix: Switch to QueryFirstOrDefaultAsync and add a null guard before accessing the result.",
         Fixes =
         [
             new FileFix

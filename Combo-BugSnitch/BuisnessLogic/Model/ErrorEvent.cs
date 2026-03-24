@@ -13,7 +13,9 @@ public class ErrorEvent
     public ErrorEventStatus Status { get; set; }
     public Global.System SystemId { get; set; }
     public string CriticalLevel { get; set; }
+    public string? Header { get; set; }
     public string Summary { get; set; }
+    public string? Description { get; set; }
     public int Fixes { get; set; }
 }
 

@@ -126,8 +126,10 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
             try
             {
                 analysis = await _claudeCodeFixService.AnalyzeAsync(errorLog, fileContents);
-                result.Summary = analysis.Summary;
-                result.Fixes = analysis.Fixes;
+                result.Header      = analysis.Header;
+                result.Summary     = analysis.Summary;
+                result.Description = analysis.Description;
+                result.Fixes       = analysis.Fixes;
             }
             catch (Exception ex)
             {
@@ -171,8 +173,10 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
                 Status = ErrorEventStatus.Open,
                 SystemId = Global.System.ComboServer,
                 CriticalLevel = analysis.Level,
-                Summary = result.Summary,
-                Fixes = result.Fixes.Count
+                Header        = result.Header,
+                Summary       = result.Summary,
+                Description   = result.Description,
+                Fixes         = result.Fixes.Count
             };
             
             var timestamp = ev.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");

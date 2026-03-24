@@ -46,7 +46,9 @@ public class ErrorEventRepo : IErrorEventRepo
                   ADD COLUMN IF NOT EXISTS systemid      INT,
                   ADD COLUMN IF NOT EXISTS criticallevel TEXT,
                   ADD COLUMN IF NOT EXISTS summary       TEXT,
-                  ADD COLUMN IF NOT EXISTS fixes         INT
+                  ADD COLUMN IF NOT EXISTS fixes         INT,
+                  ADD COLUMN IF NOT EXISTS header        TEXT,
+                  ADD COLUMN IF NOT EXISTS description   TEXT
               """);
 
           await _connection.ExecuteAsync("""
@@ -58,8 +60,8 @@ public class ErrorEventRepo : IErrorEventRepo
     public async Task AddAsync(ErrorEvent errorEvent)
     {
         const string sql = """
-            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, systemid, criticallevel, summary, fixes)
-            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId, @CriticalLevel, @Summary, @Fixes)
+            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, systemid, criticallevel, header, summary, description, fixes)
+            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId, @CriticalLevel, @Header, @Summary, @Description, @Fixes)
             RETURNING id
             """;
 
@@ -93,7 +95,9 @@ public class ErrorEventRepo : IErrorEventRepo
                    status      AS Status,
                    systemid      AS SystemId,
                    criticallevel AS CriticalLevel,
+                   header        AS Header,
                    summary       AS Summary,
+                   description   AS Description,
                    fixes         AS Fixes
             FROM error_events
             WHERE id = @Id
