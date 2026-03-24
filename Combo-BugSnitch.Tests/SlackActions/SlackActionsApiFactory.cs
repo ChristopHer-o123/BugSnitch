@@ -3,6 +3,7 @@ using Combo_BugSnitch.BuisnessLogic.Repo;
 using Combo_BugSnitch.BuisnessLogic.Service;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;

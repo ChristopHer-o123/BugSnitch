@@ -28,6 +28,15 @@ public class BugHandler
         return $"{exception} in {method}";
     }
 
+    private static string GetLevelEmoji(string level) => level?.ToLower() switch
+    {
+        "critical" => "🔴",
+        "high"     => "🟠",
+        "medium"   => "🟡",
+        "low"      => "🟢",
+        _          => "⚪"
+    };
+
     public static string CreateBugDescription(ErrorEvent errorEvent, slackReponseType responseType, BugAnalysisResult result, string pullRequestUrl)
     {
         if (responseType == slackReponseType.IdNotFound)
@@ -60,7 +69,7 @@ public class BugHandler
                        {customizedResponse.Color} *Exception Detected in pod logs* {customizedResponse.Color}
                        *────────────────────────────────*
                        *System:* {errorEvent.SystemId}    *Time:* {timestamp}
-                       *Level:* {errorEvent.CriticalLevel}
+                       *Level:* {GetLevelEmoji(errorEvent.CriticalLevel)} {errorEvent.CriticalLevel}
                        *────────────────────────────────*
                        *Message:* {errorEvent.Summary}
                        {customizedResponse.Message}
