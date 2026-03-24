@@ -39,7 +39,7 @@ public class BugHandler
         var timestamp = errorEvent.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
 
         CustomizedResponse customizedResponse = new CustomizedResponse();
-        
+        //https://svenska360.atlassian.net/jira/software/c/projects/CB/boards/24?selectedIssue={errorEvent.JiraIssueKey}
         switch (responseType)
         {
             case slackReponseType.Failed:
