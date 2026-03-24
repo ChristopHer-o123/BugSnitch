@@ -9,6 +9,18 @@
     public Slack Slack { get; set; }
     public AzureDevOps AzureDevOps { get; set; }
     public Ngrok Ngrok { get; set; }
+    public Jira Jira { get; set; }
+}
+
+public class Jira
+{
+    public string BaseUrl { get; set; }
+    public string Email { get; set; }
+    public string ApiToken { get; set; }
+    public string ProjectKey { get; set; }
+    public int BoardId { get; set; }
+    public string CheckMyPrTransition { get; set; }
+    public string ReporterAccountId { get; set; }
 }
 
 public class Logging

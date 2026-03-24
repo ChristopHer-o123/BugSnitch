@@ -22,6 +22,7 @@ builder.Services.AddScoped<IGitService, GitService>();
 builder.Services.AddScoped<GitHandler>();
 builder.Services.AddScoped<IClaudeCodeFixService, ClaudeCodeFixService>();
 builder.Services.AddScoped<ISlackService, SlackService>();
+builder.Services.AddScoped<IJiraService, JiraService>();
 
 var config = builder.Configuration.Get<Config>()
     ?? throw new InvalidOperationException("Configuration could not be bound.");
@@ -42,7 +43,7 @@ if (app.Environment.IsDevelopment())
 
 StartNgrok(config);
 
-app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, ISlackService slackService, ILogger<Program> logger, IGitService gitService) =>
+app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, ISlackService slackService, ILogger<Program> logger, IGitService gitService, IJiraService jiraService) =>
 {
     var result = new BugAnalysisResult();
     var data = JsonSerializer.Deserialize<SlackActionPayload>(payload);
@@ -68,6 +69,17 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     
     try
     {
+        //Create Jira issue.
+        var jiraKey = await jiraService.CreateIssueAsync(errorEvent.PullRequestId, errorEvent.Summary);
+        if(jiraKey == null)
+            return Results.BadRequest("Failed to create Jira issue");
+        
+        var sprintId = await jiraService.AddToCurrentSprintAsync(jiraKey);
+        if (sprintId == null)
+            return Results.BadRequest("Failed to add Jira issue to current sprint");
+        
+        await jiraService.MoveToCheckMyPrAsync(jiraKey);
+        errorEvent.JiraIssueKey = jiraKey;
         var repoPath = LocalBase.GetRepoPath(Combo_BugSnitch.BuisnessLogic.Global.System.ComboServer);
 
         gitService.Checkout(repoPath, errorEvent.PullRequestId);
