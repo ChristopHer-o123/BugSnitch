@@ -52,7 +52,7 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     
     if (errorEvent == null)
     {
-        var idNotFoundMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.IdNotFound, result);
+        var idNotFoundMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.IdNotFound, result, "");
         await slackService.ReplaceMessageAsync(data.ResponseUrl, idNotFoundMessage);
         return Results.BadRequest($"Could not find error event with id: {errorEventId}");
     }
@@ -61,7 +61,7 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     {
         errorEvent.Status = ErrorEventStatus.Ignored;
         await errorEventRepo.UpdateAsync(errorEvent);
-        var ignoreMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Ignored, result);
+        var ignoreMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Ignored, result, "");
         await slackService.ReplaceMessageAsync(data.ResponseUrl, ignoreMessage);
         return Results.Ok($"Ignoring error event {errorEventId}");
     }
@@ -71,19 +71,19 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
         var repoPath = LocalBase.GetRepoPath(Combo_BugSnitch.BuisnessLogic.Global.System.ComboServer);
 
         gitService.Checkout(repoPath, errorEvent.PullRequestId);
-        gitService.Push(repoPath, result.Summary, errorEvent.PullRequestId, result);
+        var pullRequestUrl = await gitService.Push(repoPath, result.Summary, errorEvent.PullRequestId, result);
 
         errorEvent.Status = ErrorEventStatus.Closed;
         await errorEventRepo.UpdateAsync(errorEvent);
 
-        var successfulMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Handled, result);
+        var successfulMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Handled, result, pullRequestUrl);
         await slackService.ReplaceMessageAsync(data.ResponseUrl, successfulMessage);
         return Results.Ok($"Handling error event {errorEventId}");
     }
     catch (Exception ex)
     {
         logger.LogError(ex, "Failed to handle error event {ErrorEventId}", errorEventId);
-        var failedMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Failed, result);
+        var failedMessage = BugHandler.CreateBugDescription(errorEvent, slackReponseType.Failed, result, "");
         await slackService.ReplaceMessageAsync(data.ResponseUrl, failedMessage);
         return Results.Problem("Something went wrong");
     }

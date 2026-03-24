@@ -28,7 +28,7 @@ public class BugHandler
         return $"{exception} in {method}";
     }
 
-    public static string CreateBugDescription(ErrorEvent errorEvent, slackReponseType responseType, BugAnalysisResult result)
+    public static string CreateBugDescription(ErrorEvent errorEvent, slackReponseType responseType, BugAnalysisResult result, string pullRequestUrl)
     {
         if (responseType == slackReponseType.IdNotFound)
             return "🔴 EventId not found. This message was deleted 🔴";
@@ -47,7 +47,7 @@ public class BugHandler
                 customizedResponse.Color = "🔴";
                 break;
             case slackReponseType.Handled:
-                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n - Jira Issue Key:  \n{errorEvent.JiraIssueKey ?? ""}\n - PullRequest: \n{result.PullRequestUrl}";
+                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n - Jira Issue Key:  \n{errorEvent.JiraIssueKey ?? ""}\n - PullRequest: \n{pullRequestUrl}";
                 customizedResponse.Color = "🟢";
                 break;
             case slackReponseType.Ignored:

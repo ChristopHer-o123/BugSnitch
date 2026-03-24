@@ -118,8 +118,6 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
         var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
         if (!alreadyHandled)
         {
-            // Console.Beep(1000, 1000); //TODO REMOVE
-            
             var result = new BugAnalysisResult();
             var extractedLog = StackTraceParser.ExtractFiles(errorLog);
             var repoPath = LocalBase.GetRepoPath(Global.System.ComboServer);

@@ -66,19 +66,21 @@ public class GitService : IGitService
         }
     }
 
-    public async void Push(string repoPath, string commitMessage, string branch, BugAnalysisResult result)
+    public async Task<string?> Push(string repoPath, string commitMessage, string branch, BugAnalysisResult result)
     {
+        var pullRequestUrl = "";
         try
         {
             if (_config.KubernetesWatcher.Git.Push)
             {
                 Run(repoPath, $"push -u origin {branch}");
-                result.PullRequestUrl = await CreatePullRequestAsync(
+                pullRequestUrl = await CreatePullRequestAsync(
                     branch,
                     branch,
                     result.Summary ?? string.Empty);
             }
             Run(repoPath, $"checkout main");
+            return pullRequestUrl;
         }
         catch (Exception e)
         {
@@ -197,7 +199,7 @@ public interface IGitService
 {
     string CreateBranch(string repoPath, string branchPrefix);
     bool Commit(string repoPath, string commitMessage);
-    public void Push(string repoPath, string commitMessage, string branch, BugAnalysisResult result);
+    public Task<string?> Push(string repoPath, string commitMessage, string branch, BugAnalysisResult result);
     Task<string?> CreatePullRequestAsync(string branch, string title, string description);
     void Checkout(string repoPath, string branch = "main");
 }
