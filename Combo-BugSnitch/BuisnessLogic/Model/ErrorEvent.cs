@@ -11,7 +11,7 @@ public class ErrorEvent
     public string? JiraIssueKey { get; set; }
     public string? PullRequestId { get; set; }
     public ErrorEventStatus Status { get; set; }
-    public Global.System SystemId { get; set; }
+    public int SystemId { get; set; }
     public string CriticalLevel { get; set; }
     public string? Header { get; set; }
     public string Summary { get; set; }

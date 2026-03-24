@@ -17,4 +17,11 @@
         <ProjectReference Include="..\Combo-BugSnitch\Combo-BugSnitch.csproj"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <Content Include="..\Combo-BugSnitch\appsettings.json">
+            <Link>appsettings.json</Link>
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+    </ItemGroup>
+
 </Project>

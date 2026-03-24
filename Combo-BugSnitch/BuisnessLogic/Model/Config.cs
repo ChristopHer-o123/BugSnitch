@@ -1,4 +1,6 @@
-﻿public class Config
+﻿using System.Security.AccessControl;
+
+public class Config
 {
     public Logging Logging { get; set; }
     public ConnectionStrings ConnectionStrings { get; set; }
@@ -22,7 +24,6 @@ public class Jira
     public int BoardId { get; set; }
     public string CheckMyPrTransition { get; set; }
     public string ReporterAccountId { get; set; }
-    public string? FixVersion { get; set; } = "Backend"; //TODO Change for multi screen
 }
 
 public class Logging
@@ -48,11 +49,21 @@ public class Anthropic
     public bool UseMock { get; set; }
 }
 
+public class PodConfig
+{
+    public int SystemId { get; set; }
+    public string Name { get; set; }
+    public string LabelSelector { get; set; }
+    public string RepoPath { get; set; }
+    public string Language { get; set; } = "csharp";
+    public string FixVersion { get; set; }
+}
+
 public class KubernetesWatcher
 {
     public bool Enabled { get; set; }
     public string Namespace { get; set; }
-    public string PodLabelSelector { get; set; }
+    public List<PodConfig> Pods { get; set; } = new();
     public int CooldownMinutes { get; set; }
     public int MaxLogRequests { get; set; }
     public bool AutoApplyFixes { get; set; }

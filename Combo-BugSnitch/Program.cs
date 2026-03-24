@@ -15,10 +15,13 @@ var configuration = new ConfigurationBuilder()
 var config = configuration.Get<Config>()
     ?? throw new InvalidOperationException("Configuration could not be bound.");
 
+var podNames = config.KubernetesWatcher.Pods.Select(p => p.Name);
+
 var services = new ServiceCollection();
 services.AddSingleton(config);
 services.AddSingleton<IConfiguration>(configuration);
 services.AddLogging(b => b.AddConsole());
+services.AddSingleton(new ConsoleDisplayService(podNames));
 services.AddScoped<IDbConnection>(_ => new NpgsqlConnection(config.ConnectionStrings.Postgres));
 services.AddScoped<IErrorEventRepo, ErrorEventRepo>();
 services.AddScoped<IGitService, GitService>();

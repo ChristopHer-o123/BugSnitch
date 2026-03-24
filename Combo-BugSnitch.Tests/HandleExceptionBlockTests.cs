@@ -70,10 +70,20 @@ public class HandleExceptionBlockTests(ITestOutputHelper output)
         };
 
         var gitHandler = new GitHandler(gitService, config);
-        var sut = new KubernetesLogWatcherService(repo, slack, config, claude, gitHandler, gitService);
+        var consoleDisplay = new ConsoleDisplayService(["combo-api"]);
+        var sut = new KubernetesLogWatcherService(repo, slack, config, claude, gitHandler, gitService, consoleDisplay);
+
+        var pod = new PodConfig
+        {
+            Name          = "combo-api",
+            LabelSelector = "app=combo-api",
+            RepoPath      = "",
+            Language      = "csharp",
+            SystemId      = 1
+        };
 
         // --- Act ---
-        await sut.HandleExceptionBlockAsync(FakeExceptionLog);
+        await sut.HandleExceptionBlockAsync(FakeExceptionLog, pod);
 
         // --- Assert & display ---
         await repo.Received(1).AddAsync(Arg.Do<ErrorEvent>(ev =>

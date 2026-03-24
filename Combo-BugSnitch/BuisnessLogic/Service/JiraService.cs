@@ -27,7 +27,7 @@ public class JiraService : IJiraService
     }
 
     /// <summary>Creates a Bug issue and returns its key (e.g. "CB-42"), or null on failure.</summary>
-    public async Task<string?> CreateIssueAsync(string summary, string description)
+    public async Task<string?> CreateIssueAsync(string summary, string description, string? fixVersion = null)
     {
         var fields = new Dictionary<string, object>
         {
@@ -49,8 +49,9 @@ public class JiraService : IJiraService
             ["issuetype"] = new { name = "Bug" }
         };
 
-        if (!string.IsNullOrWhiteSpace(_config.Jira.FixVersion))
-            fields["fixVersions"] = new[] { new { name = _config.Jira.FixVersion } };
+        var effectiveFixVersion = !string.IsNullOrWhiteSpace(fixVersion) ? fixVersion : "";
+        if (!string.IsNullOrWhiteSpace(effectiveFixVersion))
+            fields["fixVersions"] = new[] { new { name = effectiveFixVersion } };
 
         var body = JsonSerializer.Serialize(new { fields }, JsonOpts);
 
@@ -147,7 +148,7 @@ public class JiraService : IJiraService
 
 public interface IJiraService
 {
-    Task<string?> CreateIssueAsync(string summary, string description);
+    Task<string?> CreateIssueAsync(string summary, string description, string? fixVersion = null);
     Task MoveToCheckMyPrAsync(string issueKey);
     Task DeleteIssueAsync(string issueKey);
     Task<int?> AddToCurrentSprintAsync(string issueKey);

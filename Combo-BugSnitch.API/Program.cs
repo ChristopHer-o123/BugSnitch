@@ -10,7 +10,11 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
 builder.WebHost.UseUrls("http://+:5014");
 builder.Services.AddOpenApi();
 
@@ -98,23 +102,26 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
         return Results.Ok($"Ignoring error event {errorEventId}");
     }
     
+    var pod = config.KubernetesWatcher.Pods.FirstOrDefault(p => p.SystemId == (int)errorEvent.SystemId);
+    var repoPath = pod?.RepoPath
+        ?? throw new InvalidOperationException($"No pod config found for SystemId {errorEvent.SystemId}");
+
     try
     {
         if (config.Jira.Enabled)
         {
             var header = "🤖 Bug-Snitch: " + errorEvent.Header;
-            var jiraKey = await jiraService.CreateIssueAsync(header, errorEvent.Description + $" Fixes: {errorEvent.Fixes}");
+            var jiraKey = await jiraService.CreateIssueAsync(header, errorEvent.Description + $" Fixes: {errorEvent.Fixes}", pod?.FixVersion);
             if(jiraKey == null)
                 return Results.BadRequest("Failed to create Jira issue");
-        
+
             var sprintId = await jiraService.AddToCurrentSprintAsync(jiraKey);
             if (sprintId == null)
                 return Results.BadRequest("Failed to add Jira issue to current sprint");
-        
+
             await jiraService.MoveToCheckMyPrAsync(jiraKey);
             errorEvent.JiraIssueKey = jiraKey;
         }
-        var repoPath = LocalBase.GetRepoPath(Combo_BugSnitch.BuisnessLogic.Global.System.ComboServer);
         gitService.Checkout(repoPath, errorEvent.PullRequestId);
         var remoteBranch = (errorEvent.JiraIssueKey + "-" + errorEvent.Header)
             .Replace(" ", "-")
