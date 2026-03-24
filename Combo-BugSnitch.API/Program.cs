@@ -71,7 +71,8 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
     {
         if (config.Jira.Enabled)
         {
-            var jiraKey = await jiraService.CreateIssueAsync(errorEvent.Header, errorEvent.Description + $"Fixes: {errorEvent.Fixes}");
+            var header = "🤖 Bug-Snitch: " + errorEvent.Header;
+            var jiraKey = await jiraService.CreateIssueAsync(header, errorEvent.Description + $" Fixes: {errorEvent.Fixes}");
             if(jiraKey == null)
                 return Results.BadRequest("Failed to create Jira issue");
         
@@ -84,7 +85,12 @@ app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo 
         }
         var repoPath = LocalBase.GetRepoPath(Combo_BugSnitch.BuisnessLogic.Global.System.ComboServer);
         gitService.Checkout(repoPath, errorEvent.PullRequestId);
-        var pullRequestUrl = await gitService.Push(repoPath, result.Summary, errorEvent.JiraIssueKey + $" {errorEvent.Header}", result);
+        var remoteBranch = (errorEvent.JiraIssueKey + "-" + errorEvent.Header)
+            .Replace(" ", "-")
+            .Replace("—", "-")
+            .Replace("–", "-")
+            .Trim('-');
+        var pullRequestUrl = await gitService.Push(repoPath, result.Summary, remoteBranch, errorEvent);
 
         errorEvent.Status = ErrorEventStatus.Closed;
         await errorEventRepo.UpdateAsync(errorEvent);
@@ -143,3 +149,5 @@ static void StartNgrok(Config config)
 }
 
 app.Run();
+
+public partial class Program { }

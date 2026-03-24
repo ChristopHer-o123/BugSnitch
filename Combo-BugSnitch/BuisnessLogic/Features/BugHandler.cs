@@ -39,7 +39,6 @@ public class BugHandler
         var timestamp = errorEvent.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
 
         CustomizedResponse customizedResponse = new CustomizedResponse();
-        //https://svenska360.atlassian.net/jira/software/c/projects/CB/boards/24?selectedIssue={errorEvent.JiraIssueKey}
         switch (responseType)
         {
             case slackReponseType.Failed:
@@ -47,7 +46,9 @@ public class BugHandler
                 customizedResponse.Color = "🔴";
                 break;
             case slackReponseType.Handled:
-                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}\n - Jira Issue Key:  \n{errorEvent.JiraIssueKey ?? ""} in Check-my-pr\n - PullRequest: \n{pullRequestUrl}";
+                customizedResponse.Message = $"✅ *The issue has been handled by bugSnitch successfully.*     *Handled:* {DateTime.Now}" +
+                    $"\n - Jira Issue: <https://svenska360.atlassian.net/jira/software/c/projects/CB/boards/24?selectedIssue={errorEvent.JiraIssueKey}|Click here>" +
+                    $"\n - Pull Request: <{pullRequestUrl}|Click here>";
                 customizedResponse.Color = "🟢";
                 break;
             case slackReponseType.Ignored:
@@ -62,7 +63,6 @@ public class BugHandler
                        *Level:* {errorEvent.CriticalLevel}
                        *────────────────────────────────*
                        *Message:* {errorEvent.Summary}
-                       *PullRequestId:* {errorEvent.PullRequestId}
                        {customizedResponse.Message}
                        
                        *────────────────────────────────*
