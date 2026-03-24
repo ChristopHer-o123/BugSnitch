@@ -2,17 +2,20 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
 
 public class JiraService : IJiraService
 {
     private readonly HttpClient _http;
     private readonly Config _config;
+    private readonly ILogger<JiraService> _logger;
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    public JiraService(Config config)
+    public JiraService(Config config, ILogger<JiraService> logger)
     {
        _config = config;
+       _logger = logger;
 
         var token = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{_config.Jira.Email}:{_config.Jira.ApiToken}"));
         _http = new HttpClient
@@ -55,7 +58,7 @@ public class JiraService : IJiraService
         var json = await response.Content.ReadAsStringAsync();
         if (!response.IsSuccessStatusCode)
         {
-            Console.WriteLine($"[Jira] CreateIssue failed ({response.StatusCode}): {json}");
+            _logger.LogError("[Jira] CreateIssue failed ({StatusCode}): {Body}", response.StatusCode, json);
             return null;
         }
 
@@ -68,7 +71,7 @@ public class JiraService : IJiraService
         var transitionId = await ResolveTransitionIdAsync(issueKey, _config.Jira.CheckMyPrTransition);
         if (transitionId is null)
         {
-            Console.WriteLine($"[Jira] Transition '{_config.Jira.CheckMyPrTransition}' not found for {issueKey}");
+            _logger.LogWarning("[Jira] Transition '{Transition}' not found for {IssueKey}", _config.Jira.CheckMyPrTransition, issueKey);
             return;
         }
 
@@ -77,7 +80,7 @@ public class JiraService : IJiraService
             new StringContent(body, Encoding.UTF8, "application/json"));
 
         if (!response.IsSuccessStatusCode)
-            Console.WriteLine($"[Jira] MoveToCheckMyPr failed ({response.StatusCode}): {await response.Content.ReadAsStringAsync()}");
+            _logger.LogError("[Jira] MoveToCheckMyPr failed ({StatusCode}): {Body}", response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     /// <summary>Permanently deletes the issue.</summary>
@@ -85,7 +88,7 @@ public class JiraService : IJiraService
     {
         var response = await _http.DeleteAsync($"rest/api/3/issue/{issueKey}");
         if (!response.IsSuccessStatusCode)
-            Console.WriteLine($"[Jira] DeleteIssue failed ({response.StatusCode}): {await response.Content.ReadAsStringAsync()}");
+            _logger.LogError("[Jira] DeleteIssue failed ({StatusCode}): {Body}", response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     /// <summary>Finds the active sprint for the configured board and adds the issue to it.</summary>
@@ -94,7 +97,7 @@ public class JiraService : IJiraService
         var sprintId = await ResolveActiveSprintIdAsync();
         if (sprintId is null)
         {
-            Console.WriteLine($"[Jira] No active sprint found for board {_config.Jira.BoardId}");
+            _logger.LogWarning("[Jira] No active sprint found for board {BoardId}", _config.Jira.BoardId);
             return null;
         }
 
@@ -103,7 +106,7 @@ public class JiraService : IJiraService
             new StringContent(body, Encoding.UTF8, "application/json"));
 
         if (!response.IsSuccessStatusCode)
-            Console.WriteLine($"[Jira] AddToCurrentSprint failed ({response.StatusCode}): {await response.Content.ReadAsStringAsync()}");
+            _logger.LogError("[Jira] AddToCurrentSprint failed ({StatusCode}): {Body}", response.StatusCode, await response.Content.ReadAsStringAsync());
         return sprintId;
     }
 
@@ -112,7 +115,7 @@ public class JiraService : IJiraService
         var response = await _http.GetAsync($"rest/agile/1.0/board/{_config.Jira.BoardId}/sprint?state=active");
         if (!response.IsSuccessStatusCode)
         {
-            Console.WriteLine($"[Jira] ResolveActiveSprint failed ({response.StatusCode}): {await response.Content.ReadAsStringAsync()}");
+            _logger.LogError("[Jira] ResolveActiveSprint failed ({StatusCode}): {Body}", response.StatusCode, await response.Content.ReadAsStringAsync());
             return null;
         }
 

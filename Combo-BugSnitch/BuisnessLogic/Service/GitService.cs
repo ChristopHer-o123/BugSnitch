@@ -10,10 +10,12 @@ namespace Combo_BugSnitch.BuisnessLogic.Service;
 public class GitService : IGitService
 {
     private readonly Config _config;
+    private readonly ILogger<GitService> _logger;
 
-    public GitService(Config config)
+    public GitService(Config config, ILogger<GitService> logger)
     {
         _config = config;
+        _logger = logger;
     }
 
     public string CreateBranch(string repoPath, string branchPrefix)
@@ -40,7 +42,7 @@ public class GitService : IGitService
             var staged = RunWithOutput(repoPath, "diff --cached --name-only");
             if (string.IsNullOrWhiteSpace(staged))
             {
-                Console.WriteLine("Nothing to commit — skipping git commit.");
+                _logger.LogInformation("Nothing to commit — skipping git commit.");
                 return false;
             }
             Run(repoPath, ["commit", "-m", commitMessage]);
@@ -48,11 +50,11 @@ public class GitService : IGitService
         }
         catch (Exception e)
         {
-            Console.WriteLine(e);
+            _logger.LogError(e, "Git commit failed in {RepoPath}", repoPath);
             throw;
         }
     }
-    
+
     public void Checkout(string repoPath, string branch = "main")
     {
         try
@@ -61,7 +63,7 @@ public class GitService : IGitService
         }
         catch (Exception e)
         {
-            Console.WriteLine(e);
+            _logger.LogError(e, "Git checkout failed in {RepoPath}", repoPath);
             throw;
         }
     }
@@ -86,7 +88,7 @@ public class GitService : IGitService
         }
         catch (Exception e)
         {
-            Console.WriteLine(e);
+            _logger.LogError(e, "Git push failed in {RepoPath}", repoPath);
             throw;
         }
     }
@@ -114,7 +116,7 @@ public class GitService : IGitService
 
         if (!response.IsSuccessStatusCode)
         {
-            Console.WriteLine($"Failed to create PR: {responseBody}");
+            _logger.LogError("Failed to create PR for branch {Branch}: {Body}", branch, responseBody);
             return null;
         }
 

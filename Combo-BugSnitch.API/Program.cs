@@ -6,6 +6,7 @@ using Combo_BugSnitch.BuisnessLogic.Global;
 using Combo_BugSnitch.BuisnessLogic.Model;
 using Combo_BugSnitch.BuisnessLogic.Repo;
 using Combo_BugSnitch.BuisnessLogic.Service;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 
@@ -38,6 +39,15 @@ builder.Services.AddHttpClient("Anthropic", client =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler(errApp => errApp.Run(async ctx =>
+{
+    var logger = ctx.RequestServices.GetRequiredService<ILogger<Program>>();
+    var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
+    logger.LogError(ex, "Unhandled exception on {Method} {Path}", ctx.Request.Method, ctx.Request.Path);
+    ctx.Response.StatusCode = 500;
+    await ctx.Response.WriteAsJsonAsync(new { error = "An unexpected error occurred." });
+}));
+
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
@@ -46,10 +56,31 @@ StartNgrok(config);
 app.MapPost("/slack/actions", async ([FromForm] string payload, IErrorEventRepo errorEventRepo, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, ISlackService slackService, ILogger<Program> logger, IGitService gitService, IJiraService jiraService) =>
 {
     var result = new BugAnalysisResult();
-    var data = JsonSerializer.Deserialize<SlackActionPayload>(payload);
+
+    SlackActionPayload? data;
+    try { data = JsonSerializer.Deserialize<SlackActionPayload>(payload); }
+    catch (JsonException ex)
+    {
+        logger.LogWarning(ex, "Failed to deserialize Slack payload");
+        return Results.BadRequest("Invalid payload format.");
+    }
+
+    if (data is null || data.Actions is null || !data.Actions.Any())
+    {
+        logger.LogWarning("Slack payload had no actions");
+        return Results.BadRequest("No actions in payload.");
+    }
+
     var action = data.Actions.First();
     var errorEventId = action.Value;
-    var errorEvent = await errorEventRepo.GetByIdAsync(int.Parse(errorEventId));
+
+    if (!int.TryParse(errorEventId, out var parsedEventId))
+    {
+        logger.LogWarning("Slack action value is not a valid int: {Value}", errorEventId);
+        return Results.BadRequest($"Invalid event id: {errorEventId}");
+    }
+
+    var errorEvent = await errorEventRepo.GetByIdAsync(parsedEventId);
     
     if (errorEvent == null)
     {

@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 
 namespace Combo_BugSnitch.BuisnessLogic.Service;
@@ -6,11 +7,13 @@ namespace Combo_BugSnitch.BuisnessLogic.Service;
 public class SlackService : ISlackService
 {
     private readonly Config _config;
+    private readonly ILogger<SlackService> _logger;
     private static readonly HttpClient HttpClient = new();
 
-    public SlackService(Config config)
+    public SlackService(Config config, ILogger<SlackService> logger)
     {
         _config = config;
+        _logger = logger;
     }
 
     public async Task SendMessageAsync(string message, int errorEventId, bool log = false)
@@ -54,9 +57,9 @@ public class SlackService : ISlackService
         var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
         var response = await HttpClient.PostAsync(_config.Slack.WebhookUrl, content);
         if (!response.IsSuccessStatusCode)
-            Console.WriteLine($"Failed to send message to Slack. Status code: {response.StatusCode}");
+            _logger.LogError("Failed to send message to Slack. Status code: {StatusCode}", response.StatusCode);
         else
-            Console.WriteLine("Message sent to Slack successfully!");
+            _logger.LogInformation("Message sent to Slack successfully");
     }
 
     public async Task ReplaceMessageAsync(string responseUrl, string text)
@@ -77,7 +80,7 @@ public class SlackService : ISlackService
         var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
         var response = await HttpClient.PostAsync(responseUrl, content);
         if (!response.IsSuccessStatusCode)
-            Console.WriteLine($"Failed to replace Slack message. Status code: {response.StatusCode}");
+            _logger.LogError("Failed to replace Slack message. Status code: {StatusCode}", response.StatusCode);
     }
 
     public async Task UpdateStatusAsync(string channelId, string messageTs, string statusText)
@@ -108,7 +111,7 @@ public class SlackService : ISlackService
         // Slack always returns HTTP 200 — check the JSON body for the real result
         var slackResponse = JsonConvert.DeserializeObject<dynamic>(body);
         if (slackResponse?.ok != true)
-            Console.WriteLine($"Slack chat.update failed: {body}");
+            _logger.LogError("Slack chat.update failed: {Body}", body);
     }
 }
 
