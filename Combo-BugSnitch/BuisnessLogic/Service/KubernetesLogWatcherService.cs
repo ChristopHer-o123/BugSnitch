@@ -142,7 +142,9 @@ public class KubernetesLogWatcherService(
         }
 
         var result = new BugAnalysisResult();
-        var extractedLog = StackTraceParser.ExtractFiles(errorLog);
+        var extractedLog = pod.Language.Equals("typescript", StringComparison.OrdinalIgnoreCase)
+            ? StackTraceParser.ExtractFilesJavaScript(errorLog)
+            : StackTraceParser.ExtractFiles(errorLog);
         var repoPath = pod.RepoPath;
         var fileContents = await ReaderWriter.FileContents(extractedLog, repoPath, result);
 
