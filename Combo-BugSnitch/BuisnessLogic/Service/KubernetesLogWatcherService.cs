@@ -8,7 +8,7 @@ using Combo_BugSnitch.BuisnessLogic.Repo;
 
 namespace Combo_BugSnitch.BuisnessLogic.Service;
 
-public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackService slackService, Config config, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, IGitService gitService)
+public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, ISlackService slackService, Config config, IClaudeCodeFixService claudeCodeFixService, GitHandler gitHandler, IGitService gitService)
 {
     private readonly Config _config = config;
     private readonly IClaudeCodeFixService _claudeCodeFixService = claudeCodeFixService;
@@ -113,7 +113,7 @@ public class KubernetesLogWatcherService(IErrorEventRepo errorEventRepo, SlackSe
         await process.WaitForExitAsync(ct);
     }
 
-    private async Task HandleExceptionBlockAsync(string errorLog)
+    public async Task HandleExceptionBlockAsync(string errorLog)
     {
         var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
         if (!alreadyHandled)

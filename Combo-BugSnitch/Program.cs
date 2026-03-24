@@ -24,7 +24,7 @@ services.AddScoped<IErrorEventRepo, ErrorEventRepo>();
 services.AddScoped<IGitService, GitService>();
 services.AddScoped<GitHandler>();
 services.AddScoped<IClaudeCodeFixService, ClaudeCodeFixService>();
-services.AddScoped<SlackService>();
+services.AddScoped<ISlackService, SlackService>();
 services.AddScoped<KubernetesLogWatcherService>();
 services.AddHttpClient("Anthropic", client =>
 {
