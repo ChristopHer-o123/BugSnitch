@@ -1,4 +1,5 @@
 using System.Text;
+using Combo_BugSnitch.BuisnessLogic.Model;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 
@@ -83,6 +84,115 @@ public class SlackService : ISlackService
             _logger.LogError("Failed to replace Slack message. Status code: {StatusCode}", response.StatusCode);
     }
 
+    public async Task SendWeeklySummaryAsync(WeeklySummary s)
+    {
+        var text = BuildWeeklySummaryText(s);
+
+        var payload = new
+        {
+            channel = _config.Slack.Channel,
+            blocks = new object[]
+            {
+                new { type = "section", text = new { type = "mrkdwn", text } }
+            }
+        };
+
+        var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+        var response = await HttpClient.PostAsync(_config.Slack.WebhookUrl, content);
+        if (!response.IsSuccessStatusCode)
+            _logger.LogError("Failed to send weekly summary to Slack. Status code: {StatusCode}", response.StatusCode);
+        else
+            _logger.LogInformation("Weekly summary sent to Slack");
+    }
+
+    private string BuildWeeklySummaryText(WeeklySummary s)
+    {
+        const string divider = "*────────────────────────────────*";
+        const int ListLimit = 10;
+
+        var browse = string.IsNullOrWhiteSpace(_config.Summary.JiraBrowseBaseUrl)
+            ? $"{_config.Jira.BaseUrl.TrimEnd('/')}/browse"
+            : _config.Summary.JiraBrowseBaseUrl.TrimEnd('/');
+
+        var systemName = _config.KubernetesWatcher.Pods
+            .ToDictionary(p => p.SystemId, p => p.Name);
+
+        string SystemLabel(int id) => systemName.TryGetValue(id, out var n) ? n : $"system {id}";
+
+        var sb = new StringBuilder();
+        sb.AppendLine();
+        sb.AppendLine("📊 *BugSnitch Week Summary* 📊");
+        sb.AppendLine(divider);
+        sb.AppendLine($"*Period:* {s.From:yyyy-MM-dd} → {s.To:yyyy-MM-dd}");
+        sb.AppendLine($"*Total caught:* {s.TotalOccurrences} error logs  _({s.TotalCaught} unique)_");
+        sb.AppendLine(divider);
+
+        sb.AppendLine($"✅ *Jira tickets created:* {s.JiraCreated.Count}");
+        foreach (var row in s.JiraCreated.Take(ListLimit))
+            sb.AppendLine($"    • <{browse}/{row.JiraIssueKey}|{row.JiraIssueKey}>{(string.IsNullOrWhiteSpace(row.Header) ? "" : $" — {Escape(row.Header)}")}");
+        if (s.JiraCreated.Count > ListLimit)
+            sb.AppendLine($"    _…and {s.JiraCreated.Count - ListLimit} more_");
+        sb.AppendLine(divider);
+
+        sb.AppendLine($"⚠️ *Not solveable:* {s.NotSolveable.Count}");
+        foreach (var row in s.NotSolveable.Take(ListLimit))
+        {
+            var label = !string.IsNullOrWhiteSpace(row.Header)
+                ? Escape(row.Header)
+                : Escape(Truncate(row.LogSnippet, 120));
+            sb.AppendLine($"    • {row.OccurrenceCount}× {label}  _({SystemLabel(row.SystemId)})_");
+        }
+        if (s.NotSolveable.Count > ListLimit)
+            sb.AppendLine($"    _…and {s.NotSolveable.Count - ListLimit} more_");
+        sb.AppendLine(divider);
+
+        sb.AppendLine($"🚫 *Ignored:* {s.IgnoredCount}     📂 *Still open:* {s.StillOpenCount}");
+
+        if (s.BySystem.Count > 0)
+            sb.AppendLine($"*By system:* {string.Join(", ", s.BySystem.OrderByDescending(kv => kv.Value).Select(kv => $"{SystemLabel(kv.Key)} {kv.Value}"))}");
+
+        if (s.ByCriticalLevel.Count > 0)
+        {
+            var order = new[] { "critical", "high", "medium", "low" };
+            var ordered = s.ByCriticalLevel
+                .OrderBy(kv => { var i = Array.IndexOf(order, kv.Key); return i < 0 ? int.MaxValue : i; });
+            sb.AppendLine($"*By level:* {string.Join(", ", ordered.Select(kv => $"{LevelEmoji(kv.Key)} {kv.Key} {kv.Value}"))}");
+        }
+
+        if (s.TopRecurring.Count > 0)
+        {
+            sb.AppendLine(divider);
+            sb.AppendLine("🔁 *Top recurring:*");
+            foreach (var row in s.TopRecurring)
+            {
+                var label = !string.IsNullOrWhiteSpace(row.Header)
+                    ? Escape(row.Header)
+                    : Escape(Truncate(row.LogSnippet, 120));
+                var jiraLink = string.IsNullOrWhiteSpace(row.JiraIssueKey)
+                    ? ""
+                    : $" — <{browse}/{row.JiraIssueKey}|{row.JiraIssueKey}>";
+                sb.AppendLine($"    • {row.OccurrenceCount}× {label}  _({SystemLabel(row.SystemId)})_{jiraLink}");
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string LevelEmoji(string level) => level switch
+    {
+        "critical" => "🔴",
+        "high"     => "🟠",
+        "medium"   => "🟡",
+        "low"      => "🟢",
+        _          => "⚪"
+    };
+
+    private static string Escape(string s) =>
+        s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    private static string Truncate(string s, int max) =>
+        string.IsNullOrEmpty(s) || s.Length <= max ? s ?? "" : s.Substring(0, max) + "…";
+
     public async Task UpdateStatusAsync(string channelId, string messageTs, string statusText)
     {
         var token = _config.Slack.BotToken;
@@ -120,4 +230,5 @@ public interface ISlackService
     Task SendMessageAsync(string message, int errorEventId, bool log = false);
     Task ReplaceMessageAsync(string responseUrl, string text);
     Task UpdateStatusAsync(string channelId, string messageTs, string statusText);
+    Task SendWeeklySummaryAsync(WeeklySummary summary);
 }

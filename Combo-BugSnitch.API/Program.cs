@@ -28,6 +28,7 @@ builder.Services.AddScoped<GitHandler>();
 builder.Services.AddScoped<IClaudeCodeFixService, ClaudeCodeFixService>();
 builder.Services.AddScoped<ISlackService, SlackService>();
 builder.Services.AddScoped<IJiraService, JiraService>();
+builder.Services.AddHostedService<WeeklySummaryScheduler>();
 
 var config = builder.Configuration.Get<Config>()
     ?? throw new InvalidOperationException("Configuration could not be bound.");

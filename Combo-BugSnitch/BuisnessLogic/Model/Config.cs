@@ -12,6 +12,15 @@ public class Config
     public AzureDevOps AzureDevOps { get; set; }
     public Ngrok Ngrok { get; set; }
     public Jira Jira { get; set; }
+    public SummaryConfig Summary { get; set; } = new();
+}
+
+public class SummaryConfig
+{
+    public bool Enabled { get; set; } = true;
+    public string Cron { get; set; } = "0 15 * * 5";
+    public string TimeZone { get; set; } = "Europe/Stockholm";
+    public string JiraBrowseBaseUrl { get; set; } = "";
 }
 
 public class Jira

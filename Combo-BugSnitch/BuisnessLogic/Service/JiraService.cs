@@ -48,6 +48,11 @@ public class JiraService : IJiraService
             },
             ["issuetype"] = new { name = "Bug" }
         };
+        
+        if (!string.IsNullOrWhiteSpace(_config.Jira.ReporterAccountId))
+        {
+            fields["assignee"] = new { accountId = _config.Jira.ReporterAccountId };
+        }
 
         var body = JsonSerializer.Serialize(new { fields }, JsonOpts);
 

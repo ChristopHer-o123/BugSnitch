@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd /c/Code2/Combo-BugSnitch/Combo-BugSnitch && dotnet add package Npgsql && dotnet add package Microsoft.Extensions.Configuration.Json)",
+      "Bash(dotnet add:*)",
+      "Bash(dotnet build:*)"
+    ]
+  }
+}
