@@ -17,5 +17,7 @@ public class ErrorEvent
     public string Summary { get; set; }
     public string? Description { get; set; }
     public int Fixes { get; set; }
+    public bool NotSolveable { get; set; }
+    public int OccurrenceCount { get; set; }
 }
 

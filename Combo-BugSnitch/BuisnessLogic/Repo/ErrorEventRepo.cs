@@ -12,6 +12,7 @@ public interface IErrorEventRepo
     Task UpdateAsync(ErrorEvent errorEvent);
     Task<ErrorEvent?> GetByIdAsync(int id);
     Task<bool> ErrorSlipAlreadyExits(string logSnippet);
+    Task IncrementOccurrenceAsync(string logSnippet);
 }
 
 
@@ -48,7 +49,9 @@ public class ErrorEventRepo : IErrorEventRepo
                   ADD COLUMN IF NOT EXISTS summary       TEXT,
                   ADD COLUMN IF NOT EXISTS fixes         INT,
                   ADD COLUMN IF NOT EXISTS header        TEXT,
-                  ADD COLUMN IF NOT EXISTS description   TEXT
+                  ADD COLUMN IF NOT EXISTS description   TEXT,
+                  ADD COLUMN IF NOT EXISTS not_solveable     BOOLEAN NOT NULL DEFAULT FALSE,
+                  ADD COLUMN IF NOT EXISTS occurrence_count  INT NOT NULL DEFAULT 1
               """);
 
           await _connection.ExecuteAsync("""
@@ -60,8 +63,8 @@ public class ErrorEventRepo : IErrorEventRepo
     public async Task AddAsync(ErrorEvent errorEvent)
     {
         const string sql = """
-            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, systemid, criticallevel, header, summary, description, fixes)
-            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId, @CriticalLevel, @Header, @Summary, @Description, @Fixes)
+            INSERT INTO error_events (error_hash, created_at, log_snippet, jira_issue_key, pull_request_id, status, systemid, criticallevel, header, summary, description, fixes, not_solveable, occurrence_count)
+            VALUES (@ErrorHash, @CreatedAt, @LogSnippet, @JiraIssueKey, @PullRequestId, @Status, @SystemId, @CriticalLevel, @Header, @Summary, @Description, @Fixes, @NotSolveable, @OccurrenceCount)
             RETURNING id
             """;
 
@@ -98,7 +101,9 @@ public class ErrorEventRepo : IErrorEventRepo
                    header        AS Header,
                    summary       AS Summary,
                    description   AS Description,
-                   fixes         AS Fixes
+                   fixes            AS Fixes,
+                   not_solveable    AS NotSolveable,
+                   occurrence_count AS OccurrenceCount
             FROM error_events
             WHERE id = @Id
             """;
@@ -111,6 +116,17 @@ public class ErrorEventRepo : IErrorEventRepo
                            SELECT EXISTS(SELECT * FROM error_events WHERE log_snippet = @LogSnippet AND Status = @Open OR status = @Ignored)
                            """;
         return await _connection.QuerySingleOrDefaultAsync<bool>(sql, new { LogSnippet = logSnippet, Open = (int)ErrorEventStatus.Open, Ignored = (int)ErrorEventStatus.Ignored });
+    }
+
+    public async Task IncrementOccurrenceAsync(string logSnippet)
+    {
+        const string sql = """
+                           UPDATE error_events
+                           SET occurrence_count = occurrence_count + 1
+                           WHERE log_snippet = @LogSnippet
+                             AND (status = @Open OR status = @Ignored)
+                           """;
+        await _connection.ExecuteAsync(sql, new { LogSnippet = logSnippet, Open = (int)ErrorEventStatus.Open, Ignored = (int)ErrorEventStatus.Ignored });
     }
 }
 

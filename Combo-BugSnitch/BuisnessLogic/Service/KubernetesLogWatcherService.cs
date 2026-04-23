@@ -137,7 +137,8 @@ public class KubernetesLogWatcherService(
         var alreadyHandled = await errorEventRepo.ErrorSlipAlreadyExits(errorLog);
         if (alreadyHandled)
         {
-            LogInternal($"[{pod.Name}] Error already exists: {errorLog.Trim()}");
+            await errorEventRepo.IncrementOccurrenceAsync(errorLog);
+            LogInternal($"[{pod.Name}] Error already exists — incremented occurrence count: {errorLog.Trim()}");
             return;
         }
 
@@ -150,7 +151,26 @@ public class KubernetesLogWatcherService(
 
         if (fileContents.Count == 0)
         {
-            LogInternal($"[{pod.Name}] Skipped — no user source files in stack trace");
+            LogInternal($"[{pod.Name}] No user source files in stack trace — saving as NotSolveable");
+            var unsolvable = new ErrorEvent
+            {
+                ErrorHash     = null,
+                CreatedAt     = DateTime.Now,
+                LogSnippet    = errorLog,
+                JiraIssueKey  = null,
+                PullRequestId = null,
+                Status        = ErrorEventStatus.Open,
+                SystemId      = pod.SystemId,
+                CriticalLevel = null,
+                Header        = null,
+                Summary       = null,
+                Description   = null,
+                Fixes           = 0,
+                NotSolveable    = true,
+                OccurrenceCount = 1
+            };
+            await errorEventRepo.AddAsync(unsolvable);
+            LogInternal($"[{pod.Name}] Save to DB (NotSolveable): {unsolvable.Id}");
             return;
         }
         
@@ -215,8 +235,9 @@ public class KubernetesLogWatcherService(
             CriticalLevel = analysis?.Level,
             Header        = result.Header,
             Summary       = result.Summary,
-            Description   = result.Description,
-            Fixes         = result.Fixes.Count
+            Description     = result.Description,
+            Fixes           = result.Fixes.Count,
+            OccurrenceCount = 1
         };
 
         var timestamp = ev.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");

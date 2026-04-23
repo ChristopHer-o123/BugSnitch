@@ -49,10 +49,6 @@ public class JiraService : IJiraService
             ["issuetype"] = new { name = "Bug" }
         };
 
-        var effectiveFixVersion = !string.IsNullOrWhiteSpace(fixVersion) ? fixVersion : "";
-        if (!string.IsNullOrWhiteSpace(effectiveFixVersion))
-            fields["fixVersions"] = new[] { new { name = effectiveFixVersion } };
-
         var body = JsonSerializer.Serialize(new { fields }, JsonOpts);
 
         var response = await _http.PostAsync("rest/api/3/issue",
@@ -65,7 +61,31 @@ public class JiraService : IJiraService
             return null;
         }
 
-        return JsonNode.Parse(json)?["key"]?.GetValue<string>();
+        var issueKey = JsonNode.Parse(json)?["key"]?.GetValue<string>();
+
+        if (issueKey is not null && !string.IsNullOrWhiteSpace(fixVersion))
+            await SetFixVersionAsync(issueKey, fixVersion);
+
+        return issueKey;
+    }
+
+    private async Task SetFixVersionAsync(string issueKey, string fixVersion)
+    {
+        var payload = new
+        {
+            fields = new Dictionary<string, object>
+            {
+                ["fixVersions"] = new[] { new { name = fixVersion } }
+            }
+        };
+
+        var body = JsonSerializer.Serialize(payload, JsonOpts);
+        var response = await _http.PutAsync($"rest/api/3/issue/{issueKey}",
+            new StringContent(body, Encoding.UTF8, "application/json"));
+
+        if (!response.IsSuccessStatusCode)
+            _logger.LogError("[Jira] SetFixVersion failed for {IssueKey} ({StatusCode}): {Body}",
+                issueKey, response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     /// <summary>Transitions the issue to the configured "Check my PR" column.</summary>
